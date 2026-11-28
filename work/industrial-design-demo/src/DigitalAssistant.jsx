@@ -21,6 +21,8 @@ const MAX_RUNS = 80;
 const autoSpeakKey = 'hongmou-assistant-auto-speak';
 const speechVoiceKey = 'hongmou-assistant-speech-voice';
 const speechRateKey = 'hongmou-assistant-speech-rate';
+// Chrome 在 cancel() 之后立刻 speak() 会吞掉开头一两个字；统一先等一拍再开口。
+const speechStartDelayMs = 1000;
 const speechVolumeKey = 'hongmou-assistant-speech-volume';
 const savedNumber = (key, min, max, fallback) => {
   try {
@@ -529,7 +531,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
         showNotice('系统语音播报没能启动。');
       }
     };
-    if (wasSpeaking) speechTimerRef.current = window.setTimeout(start, 130); else start();
+    speechTimerRef.current = window.setTimeout(start, speechStartDelayMs);
   };
 
   const persistRuns = (update) => {
