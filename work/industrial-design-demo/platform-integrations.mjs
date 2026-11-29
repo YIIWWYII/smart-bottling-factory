@@ -1,9 +1,12 @@
 import {createVisionRehearsal,rehearsalDefaults,validateRehearsal,rehearsalCameraIds,rehearsalBranches} from './vision-rehearsal.mjs';
 import {normalizeVisionCameras,inspectCameraServices} from './vision-config.mjs';
 import {readSkillConfig} from './skill-config.mjs';
+import {visionDemoRecords, buildVisionReport} from './vision-report.mjs';
+import {searchKnowledge} from './knowledge-search.mjs';
 import {parseSkillCommand} from './src/assistantSkills.js';
 import {runNativeAgent} from './coze-agent.mjs';
 import {runAgent,createAgentTools} from './assistant-agent.mjs';
+import {buildAlarmReport} from './alarm-analysis.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
@@ -92,16 +95,46 @@ export async function runAlarmWorkflow(config,alarms,fetcher=fetch){
 }
 
 // Stored alongside the existing AI configuration in MySQL; uploaded files are private.
+const visionLabels={pass:'通过',review:'待复检',reject:'不合格',missing:'缺图',error:'检测异常'};
+function visionConclusion(record){
+ if(!record)return '未取得检测记录。';
+ if(record.status==='failed')return '检测失败：'+(record.error||'服务未返回结果')+'。';
+ const verdict=visionLabels[record.verdict]||'待判定';
+ const defects=[...new Set((record.cameras||[]).flatMap(camera=>(camera.defects||[])))];
+ const scores=(record.cameras||[]).map(camera=>camera.patchcoreScore??camera.anomalyScore).filter(value=>Number.isFinite(value));
+ const head=defects.length&&record.verdict!=='pass'?verdict+'：'+defects.join('、'):verdict+(record.verdict==='pass'?'：四机位未见缺陷':'');
+ const score=scores.length?'（PatchCore '+Math.max(...scores).toFixed(2)+'）':'';
+ const tail=record.verdict==='reject'?'，建议隔离并复核。':record.verdict==='review'?'，建议人工复检。':record.verdict==='pass'?'，建议放行。':'。';
+ return head+score+tail;
+}
 export function createIntegrations(ops,{uploadRoot=path.resolve('.runtime/handoffs'),fetcher=fetch,handoffDemo=false,localFallback=handoffDemo,presetVision=false}={}){
  const inference=createInferenceQueue();
  const rehearsal=createVisionRehearsal();
+ const loggedRehearsal=new Set();
  const updateVisionDemo=async()=>{
   const {state}=await read(),snapshot=ops.snapshot?.()||{};
   const visualSnapshot=presetVision?{...snapshot,dataMode:'simulation',protocol:{enabled:false},states:snapshot.states?.map(s=>({...s,source:'simulation'})),materialFlow:snapshot.materialFlow?{...snapshot.materialFlow,simulatedStages:Array(9).fill(true)}:null}:snapshot;
-  return rehearsal.observe(state.visionRehearsal||rehearsalDefaults(),visualSnapshot);
+  const demo=rehearsal.observe(state.visionRehearsal||rehearsalDefaults(),visualSnapshot);
+  for(const record of demo.records){
+   if(record.status!=='completed')continue;
+   record.conclusion=visionConclusion(record);
+   if(loggedRehearsal.has(record.requestId))continue;
+   loggedRehearsal.add(record.requestId);
+   if(loggedRehearsal.size>128)loggedRehearsal.delete(loggedRehearsal.values().next().value);
+   try{await ops.log(null,'AI 视觉检测结论',record.conclusion,record.verdict,{category:'ai',source:'assistant-demo',stageIndex:record.stageIndex,requestId:record.requestId});}
+   catch(error){loggedRehearsal.delete(record.requestId);throw error;}
+  }
+  return demo;
  };
  let alarmSource=()=>[];
  let monitorPending=null,monitorAt=0,monitorError='';
+ async function visionReport(recordId){
+  if(!recordId)return buildVisionReport(visionDemoRecords(),0.55,true);
+  const [{state},demo]=await Promise.all([read(),updateVisionDemo()]);
+  const record=[...demo.records,...state.records].find(item=>item.requestId===recordId);
+  if(!record)fail('未找到该次检测记录。',404);
+  return buildVisionReport([{...record,conclusion:record.conclusion||record.reason||visionConclusion(record)}]);
+ }
  async function monitor(){
   if(!monitorPending&&Date.now()-monitorAt>2000){
    monitorPending=exclusive(async()=>{
@@ -203,19 +236,28 @@ export function createIntegrations(ops,{uploadRoot=path.resolve('.runtime/handof
    }catch(error){if(!ctx.automaticAlarm&&[400,403].includes(error.status))throw error;}
   }
   if(ctx.automaticAlarm){
+   // 演示：平台自己扮演智能体，走一遍取证 → 对照 → 检索 → 结论的流程，
+   // 产出一份带数据、图表依据和工具调用记录的报告。不调用外部模型，也不下发设备指令。
+   const prepared=[];
    const alarm=ctx.alarm||{};
-   const answer=[
-    '## 事件概况',
-    (alarm.title||'设备告警')+'。'+(ctx.eventResolvedAt?'事件已结束。':'截至分析时，事件尚未标记恢复。'),
-    alarm.detail||'告警记录未提供触发明细。',
-    '## 初步判断',
-    '当前记录可以说明告警触发情况。根因需结合设备状态、读数变化及近期参数变更核实。',
-    '## 排查建议',
-    '1. 核对该工位的读数、数据来源、告警阈值和触发时间。',
-    '2. 比对告警前后趋势和近期设定记录，确认偏差是否持续。',
-    '3. 记录核对结果，确认读数回到正常范围并复查告警是否恢复。',
-   ].join('\n\n');
-   return {answer,serviceSource:'local-demo',goalStatus:'completed',trace:[],snapshotAt:ctx.updated};
+   let context={};
+   try{
+    context=await ops.route({headers:req.headers,url:'/api/ops/context',method:'GET'},{},{});
+    const tools=createAgentTools(ops,req,{commands:async()=>[],proposal:()=>{throw Error('预查询不允许生成提案');}});
+    const capture=async(tool,args)=>{try{const result=await tools(tool,args);prepared.push({tool,arguments:args,status:'success',at:new Date().toISOString(),source:'platform',result});}catch(error){prepared.push({tool,arguments:args,status:'error',at:new Date().toISOString(),source:'platform',error:String(error?.message||error)});}};
+    const target=String(alarm.title||'');
+    const parameter=context.capabilities?.find(item=>target.includes(item.id)||target.includes(item.label));
+    const asset=context.assets?.find(item=>target.includes(item.code)||target.includes(item.name));
+    const device=parameter?.device||asset?.code;
+    await capture('query_logs',{});
+    const stationName=String(alarm.detail||'').split(' / ')[0].trim();
+    await capture('query_devices',{query:parameter?.id||device||stationName||target.split('异常')[0]});
+    await capture('search_knowledge',{query:target.slice(0,200),...(device?{device_model:device}:{})});
+   }catch{}
+   const snapshot=typeof ops.snapshot==='function'?ops.snapshot():{};
+   const history=snapshot?.states?.[alarm.stageIndex]?.history||[];
+   const report=buildAlarmReport({alarm,context,prepared,history,resolvedAt:ctx.eventResolvedAt||null,now:new Date()});
+   return {answer:report.answer,trace:prepared,report,goalStatus:'completed',serviceSource:'local-demo',model:report.agent.model,snapshotAt:ctx.updated};
   }
   const {questions}=JSON.parse(await fs.readFile(new URL('./config/demo-questions.json',import.meta.url),'utf8'));
   const normalize=value=>value.trim().toLowerCase().replace(/[\s，。！？、,.!?]/g,'');
@@ -331,6 +373,13 @@ export function createIntegrations(ops,{uploadRoot=path.resolve('.runtime/handof
   });
   if(p.endsWith('/vision-rehearsal-reset')&&write){ops.requireRole(user,['admin','engineer']);rehearsal.reset();return {ok:true};}
   if(p.endsWith('/vision-monitor')&&!write){ops.requireRole(user,['admin','engineer','operator','viewer']);return monitor();}
+  if(p.endsWith('/knowledge-answer')&&!write){
+   ops.requireRole(user,['admin','engineer','operator','viewer']);
+   const query=typeof body?.q==='string'?body.q:(new URL(req.url||'http://local','http://local').searchParams.get('q')||'');
+   if(!query.trim()||query.length>200)fail('检索关键词须为 1 至 200 个字符。');
+   return {query,docs:await searchKnowledge(query,3)};
+  }
+  if(p.endsWith('/vision-report')&&!write){ops.requireRole(user,['admin','engineer','operator','viewer']);return visionReport(new URL(req.url,'http://local').searchParams.get('recordId'));}
   if(p.endsWith('/commands')&&!write){const {state}=await read();return state.commands.filter(c=>c.actor===user.id);}
   if(p.endsWith('/command')&&write)return exclusive(async()=>{
    const {state}=await read(),cmd=state.commands?.find(c=>c.id===body.id);
@@ -513,7 +562,11 @@ export function createIntegrations(ops,{uploadRoot=path.resolve('.runtime/handof
     }
     record.stageIndex=stageIndex;record.source='camera-capture';
     record.cameras=cameraIds.map(cameraId=>{const result=record.cameras?.find(c=>c.cameraId===cameraId),frame=input.images.find(i=>i.cameraId===cameraId);return {...(result||{cameraId,status:frame?'error':'missing',reason:record.error||'未收到本机位图像'}),originalUrl:frame?.data||null,capturedAt:frame?record.createdAt:null};});
-    latest.records=[record,...latest.records].slice(0,200);await save(latest);await ops.log(user,'四机位检测',`${record.batchId} / ${record.bottleId} / ${record.verdict||record.error}`,record.status,{category:'vision',requestId:record.requestId});return record;
+    record.conclusion=visionConclusion(record);
+    latest.records=[record,...latest.records].slice(0,200);await save(latest);await ops.log(user,'四机位检测',`${record.batchId} / ${record.bottleId} / ${record.verdict||record.error}`,record.status,{category:'vision',requestId:record.requestId});
+     // 检测结论由智能体给出并留一条 AI 记录，工位 AI 记录里能看到。
+     await ops.log(user,'AI 视觉检测结论',record.conclusion,record.verdict||record.status,{category:'ai',stageIndex,requestId:record.requestId});
+     return record;
    });
   }
   fail('接入接口不存在。',404);

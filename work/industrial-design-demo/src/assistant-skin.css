@@ -1,0 +1,226 @@
+/* 助手视觉皮肤：只覆盖颜色、圆角、阴影与间距，不改布局尺寸。
+   基础样式里有 button.ai-new-chat 这类更高特异性的规则，这里对视觉属性用 !important 覆盖。 */
+
+.digital-assistant.is-open{
+  background:linear-gradient(158deg,#fbfdff 0%,#f1f7fe 46%,#e9f1fa 100%)!important;
+  border:1px solid rgba(40,99,186,.18)!important;
+  border-radius:22px!important;
+  box-shadow:0 30px 90px rgba(15,43,72,.22),0 2px 0 rgba(255,255,255,.9) inset!important;
+}
+
+/* 顶栏 */
+.digital-assistant.is-open .ai-drag-handle{
+  background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(255,255,255,.62))!important;
+  border-bottom:1px solid rgba(40,99,186,.12)!important;
+  padding:10px 14px!important;
+}
+.digital-assistant.is-open .ai-window-title{color:#123a5c!important;font-weight:700!important;letter-spacing:.01em}
+.digital-assistant.is-open .ai-header-action{
+  border:1px solid transparent!important;border-radius:10px!important;color:#3f5f7c!important;
+  transition:background .18s,border-color .18s,color .18s!important;
+}
+.digital-assistant.is-open .ai-header-action:hover{background:#eaf2fc!important;border-color:#d6e5f6!important;color:#1d4f7d!important}
+.digital-assistant.is-open .ai-robot-settings{
+  width:34px!important;height:34px!important;border-radius:11px!important;
+  background:linear-gradient(150deg,#dff0ff,#cfe4fb)!important;
+  border:1px solid #bcd6f0!important;color:#1c5a8f!important;
+  box-shadow:0 4px 10px rgba(40,99,186,.14)!important;
+}
+
+/* 侧栏 */
+.digital-assistant.is-open .ai-sidebar{
+  background:linear-gradient(180deg,rgba(255,255,255,.94),rgba(240,246,253,.86))!important;
+  border-right:1px solid rgba(40,99,186,.12)!important;
+  padding:14px 12px!important;
+}
+.digital-assistant.is-open .ai-sidebar-brand{gap:10px!important;padding:2px 4px 12px!important}
+.digital-assistant.is-open .ai-sidebar-brand>svg,
+.digital-assistant.is-open .ai-sidebar-brand>img{
+  width:36px!important;height:36px!important;padding:7px!important;border-radius:12px!important;box-sizing:border-box!important;
+  color:#fff!important;background:linear-gradient(150deg,#1d5c8a,#2f8fae 58%,#4fb9bd)!important;
+  box-shadow:0 6px 14px rgba(31,92,138,.28),inset 0 1px 0 rgba(255,255,255,.5)!important;
+}
+
+.digital-assistant.is-open .ai-sidebar button.ai-new-chat{
+  border:0!important;border-radius:12px!important;color:#fff!important;font-weight:650!important;
+  background:linear-gradient(135deg,#1f6aa0,#2f8fc4 55%,#3ba8b6)!important;
+  box-shadow:0 10px 22px rgba(31,106,160,.28)!important;
+  transition:transform .18s,box-shadow .18s,filter .18s!important;
+}
+.digital-assistant.is-open .ai-sidebar button.ai-new-chat:hover{
+  background:linear-gradient(135deg,#1f6aa0,#2f8fc4 55%,#3ba8b6)!important;
+  transform:translateY(-1px);filter:brightness(1.06);box-shadow:0 14px 26px rgba(31,106,160,.32)!important;
+}
+
+.digital-assistant.is-open .ai-sidebar-sections{gap:8px!important;margin:12px 0 8px!important}
+.digital-assistant.is-open .ai-sidebar-sections button{
+  border:1px solid transparent!important;border-radius:11px!important;color:#40607e!important;
+  font-weight:600!important;background:transparent!important;
+  transition:background .18s,color .18s,border-color .18s!important;
+}
+.digital-assistant.is-open .ai-sidebar-sections button:hover{background:#e9f2fc!important;border-color:#dbe8f7!important;color:#1d4f7d!important}
+.digital-assistant.is-open .ai-sidebar-sections button[aria-pressed='true'],
+.digital-assistant.is-open .ai-sidebar-sections button[aria-current='page'],
+.digital-assistant.is-open .ai-sidebar-sections button.is-active{
+  color:#fff!important;
+  background:linear-gradient(135deg,#26679e,#3a8fc0 70%,#49a7ac)!important;
+  border-color:rgba(255,255,255,.4)!important;
+  box-shadow:0 8px 18px rgba(35,98,145,.26)!important;
+}
+.digital-assistant.is-open .ai-sidebar-sections button[aria-pressed='true'] svg,
+.digital-assistant.is-open .ai-sidebar-sections button.is-active svg{color:#eaf6ff!important}
+
+.digital-assistant.is-open .ai-conversations button,
+.digital-assistant.is-open .ai-conversations li{border-radius:11px!important;border:1px solid transparent!important;transition:background .18s,border-color .18s!important}
+.digital-assistant.is-open .ai-conversations button:hover{background:#eef5fd!important;border-color:#dceaf8!important}
+
+/* 主区标签 */
+.digital-assistant.is-open .ai-conversation-tabs{
+  background:rgba(255,255,255,.66)!important;border-bottom:1px solid rgba(40,99,186,.1)!important;
+  padding:8px 12px!important;gap:6px!important;
+}
+.digital-assistant.is-open .ai-conversation-tabs button{
+  border-radius:9px!important;border:1px solid transparent!important;color:#5a7288!important;font-weight:600!important;
+  transition:all .18s!important;
+}
+.digital-assistant.is-open .ai-conversation-tabs button:hover{background:#eef5fd!important;color:#1d4f7d!important}
+.digital-assistant.is-open .ai-conversation-tabs button[aria-selected='true'],
+.digital-assistant.is-open .ai-conversation-tabs button[aria-pressed='true'],
+.digital-assistant.is-open .ai-conversation-tabs button.is-active{
+  background:#fff!important;color:#11496f!important;border-color:#d9e7f6!important;
+  box-shadow:0 6px 16px rgba(29,79,125,.12)!important;
+}
+
+/* 欢迎区 */
+.digital-assistant.is-open .ai-chat-welcome{position:relative!important;padding-top:8px!important}
+.digital-assistant.is-open .ai-chat-welcome::before{
+  content:'';position:absolute;left:50%;top:-42px;width:320px;height:320px;transform:translateX(-50%);
+  background:radial-gradient(circle,rgba(117,217,255,.26),rgba(117,217,255,0) 62%);pointer-events:none;
+}
+.digital-assistant.is-open .ai-chat-welcome h1,
+.digital-assistant.is-open .ai-chat-welcome h2{
+  background:linear-gradient(120deg,#0f3b5e,#1f6aa0 55%,#2e9aa8)!important;
+  -webkit-background-clip:text!important;background-clip:text!important;color:transparent!important;
+  letter-spacing:.01em!important;
+}
+.digital-assistant.is-open .ai-chat-welcome img,
+.digital-assistant.is-open .ai-chat-welcome svg{filter:drop-shadow(0 14px 24px rgba(23,71,105,.22))!important}
+
+.digital-assistant.is-open .ai-suggestions{gap:8px!important}
+.digital-assistant.is-open .ai-suggestions button{
+  border:1px solid #d9e7f6!important;border-radius:999px!important;background:rgba(255,255,255,.92)!important;color:#2f5878!important;
+  box-shadow:0 4px 12px rgba(29,79,125,.07)!important;
+  transition:transform .16s,box-shadow .16s,border-color .16s,color .16s!important;
+}
+.digital-assistant.is-open .ai-suggestions button:hover{
+  transform:translateY(-1px);border-color:#b9d6f2!important;color:#0f4b73!important;
+  box-shadow:0 10px 20px rgba(29,79,125,.14)!important;
+}
+
+/* 输入区 */
+.digital-assistant.is-open form.ai-composer{
+  border:1px solid #cddff2!important;border-radius:18px!important;background:#fff!important;
+  box-shadow:0 14px 34px rgba(19,60,93,.12),inset 0 1px 0 #fff!important;
+  transition:border-color .18s,box-shadow .18s!important;
+}
+.digital-assistant.is-open form.ai-composer:focus-within{
+  border-color:#7fb2df!important;
+  box-shadow:0 18px 40px rgba(19,60,93,.16),0 0 0 3px rgba(127,178,223,.22)!important;
+}
+.digital-assistant.is-open .ai-composer textarea{color:#173950!important}
+.digital-assistant.is-open .ai-pick-device{
+  border:1px solid #d7e6f5!important;border-radius:999px!important;background:#f4f9ff!important;color:#33618a!important;
+}
+.digital-assistant.is-open .ai-pick-device:hover{background:#e8f3ff!important;border-color:#bed8f1!important;color:#155381!important}
+.digital-assistant.is-open .ai-composer button[type='submit']{
+  border-radius:999px!important;
+  background:linear-gradient(135deg,#2a6aa2,#3b93c2 65%,#49a9b2)!important;color:#fff!important;
+  box-shadow:0 10px 22px rgba(42,106,162,.3)!important;transition:transform .16s,filter .16s!important;
+}
+.digital-assistant.is-open .ai-composer button[type='submit']:hover{transform:translateY(-1px);filter:brightness(1.05)}
+.digital-assistant.is-open .ai-composer button[type='submit']:disabled{filter:grayscale(.35);opacity:.6;box-shadow:none!important}
+
+/* 消息 */
+.digital-assistant.is-open .ai-message{
+  border:1px solid #e2ebf5!important;border-radius:16px!important;background:#fff!important;
+  box-shadow:0 8px 22px rgba(20,58,90,.06)!important;
+}
+.digital-assistant.is-open .ai-message.user{
+  background:linear-gradient(135deg,#e8f1ff,#d8e8fd)!important;border-color:#c9dcf6!important;color:#14395b!important;
+  box-shadow:0 10px 24px rgba(38,103,158,.14)!important;
+}
+.digital-assistant.is-open .ai-message.assistant{background:linear-gradient(180deg,#ffffff,#fbfdff)!important;border-color:#e4edf6!important}
+
+/* 告警记录 */
+.digital-assistant.is-open .ai-alarm-list li>button{
+  border:1px solid #e2ebf5!important;border-radius:13px!important;background:#fff!important;
+  box-shadow:0 6px 16px rgba(20,58,90,.05)!important;
+  transition:transform .16s,box-shadow .16s,border-color .16s!important;
+}
+.digital-assistant.is-open .ai-alarm-list li>button:hover{
+  transform:translateY(-1px);border-color:#bdd8f0!important;box-shadow:0 12px 24px rgba(20,58,90,.12)!important;
+}
+
+/* 滚动条 */
+.digital-assistant.is-open ::-webkit-scrollbar{width:9px;height:9px}
+.digital-assistant.is-open ::-webkit-scrollbar-thumb{background:rgba(60,110,150,.24);border-radius:999px;border:2px solid transparent;background-clip:content-box}
+.digital-assistant.is-open ::-webkit-scrollbar-thumb:hover{background:rgba(60,110,150,.38);background-clip:content-box}
+.digital-assistant.is-open ::-webkit-scrollbar-track{background:transparent}
+/* 欢迎区补充 */
+.digital-assistant.is-open .ai-chat-welcome{display:flex;flex-direction:column;align-items:center;gap:2px!important}
+.digital-assistant.is-open .ai-chat-avatar{position:relative;display:grid;place-items:center;padding:8px 16px 2px}
+.digital-assistant.is-open .ai-chat-tagline{
+  margin:2px 0 12px!important;font-size:13px!important;color:#5b7c99!important;letter-spacing:.02em;text-align:center;
+}
+.digital-assistant.is-open .ai-chat-capabilities{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:10px}
+.digital-assistant.is-open .ai-chat-capabilities span{
+  display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;
+  background:rgba(255,255,255,.86);border:1px solid #dce9f6;color:#3a6285;font-size:12px;font-weight:600;
+  box-shadow:0 4px 12px rgba(29,79,125,.06);
+}
+.digital-assistant.is-open .ai-chat-capabilities i{width:7px;height:7px;border-radius:50%;display:block}
+.digital-assistant.is-open .ai-chat-capabilities i[data-tone='blue']{background:#3b93c2;box-shadow:0 0 0 3px rgba(59,147,194,.18)}
+.digital-assistant.is-open .ai-chat-capabilities i[data-tone='amber']{background:#d79a2b;box-shadow:0 0 0 3px rgba(215,154,43,.18)}
+.digital-assistant.is-open .ai-chat-capabilities i[data-tone='mint']{background:#3ba88f;box-shadow:0 0 0 3px rgba(59,168,143,.18)}
+/* 1. 拉伸：去掉箭头图标，保留拖拽热区 */
+.digital-assistant.is-open .ai-resize-handle{background:transparent!important;border:0!important;box-shadow:none!important;color:transparent!important}
+.digital-assistant.is-open .ai-resize-handle svg{display:none!important}
+.digital-assistant.is-open .ai-resize-handle::after{
+  content:'';position:absolute;right:8px;bottom:8px;width:16px;height:16px;border-radius:4px;
+  background:linear-gradient(135deg,transparent 45%,rgba(60,110,150,.22) 45% 55%,transparent 55%);
+  opacity:0;transition:opacity .2s;
+}
+.digital-assistant.is-open .ai-resize-handle:hover::after{opacity:1}
+
+/* 3. 设置页返回 */
+.digital-assistant.is-open .ai-settings-backbar{padding:10px 16px 0;display:flex}
+.digital-assistant.is-open .ai-settings-back{
+  display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9px;
+  border:1px solid #dbe8f6!important;background:#fff!important;color:#2f5e84!important;
+  font-size:13px;font-weight:600;cursor:pointer;transition:background .18s,border-color .18s;
+}
+.digital-assistant.is-open .ai-settings-back:hover{background:#eef5fd!important;border-color:#bcd8f0!important}
+
+/* 2. 聊天时固定在顶部的小机器人 */
+.digital-assistant.is-open .ai-chat-pet{
+  position:sticky;top:0;z-index:3;display:flex;justify-content:center;padding:6px 0 2px;
+  background:linear-gradient(180deg,rgba(247,251,255,.96),rgba(247,251,255,0));pointer-events:none;
+  filter:drop-shadow(0 6px 12px rgba(23,71,105,.12));
+}
+/* 面板打开时，小机器人停在面板左侧 */
+.digital-assistant.is-open ~ .ai-robot-dock,.ai-robot-dock{
+  position:fixed;z-index:60;display:grid;place-items:center;width:78px;height:78px;padding:0;
+  border-radius:50%;border:1px solid #cfe2f1;cursor:pointer;
+  background:radial-gradient(circle at 50% 38%,#ffffff,#e6f1fb 72%);
+  box-shadow:0 14px 34px rgba(19,60,93,.2),inset 0 1px 0 #fff;
+  transition:transform .2s,box-shadow .2s;
+}
+.ai-robot-dock:hover{transform:translateY(-3px) scale(1.03);box-shadow:0 20px 40px rgba(19,60,93,.24),inset 0 1px 0 #fff}
+.ai-robot-dock:active{transform:translateY(-1px)}
+/* 视觉检测报告入口 */
+.digital-assistant.is-open .ai-report-link{
+  display:inline-flex;align-items:center;gap:4px;margin:10px 0 2px;padding:7px 14px;border-radius:10px;
+  border:1px solid #cfe0f2;background:linear-gradient(135deg,#eef6ff,#e2f0fd);color:#1c5a8f;
+  font-size:13px;font-weight:650;cursor:pointer;transition:transform .16s,box-shadow .16s;
+}
+.digital-assistant.is-open .ai-report-link:hover{transform:translateY(-1px);box-shadow:0 8px 18px rgba(29,79,125,.16)}

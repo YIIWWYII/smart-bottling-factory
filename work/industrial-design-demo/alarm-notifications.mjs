@@ -11,7 +11,7 @@ export function createAlarmNotifications({file,analyze}){
   if(working||closed)return;working=true;
   try{for(let row;!closed&&(row=rows.find(r=>r.status==='pending'));){
    row.status='analyzing';save();
-   try{const result=await analyze(row);if(!result?.answer||result.goalStatus!=='completed')throw Error(result?.answer||'智能体未完成分析');row.answer=result.answer;row.trace=result.trace;row.status='completed';}
+   try{const result=await analyze(row);if(!result?.answer||result.goalStatus!=='completed')throw Error(result?.answer||'智能体未完成分析');row.answer=result.answer;row.trace=result.trace;if(result.report)row.report=result.report;row.status='completed';}
    catch(e){row.status='failed';row.error=e.message;}
    row.finishedAt=new Date().toISOString();save();
   }}finally{working=false;}
@@ -22,7 +22,7 @@ export function createAlarmNotifications({file,analyze}){
    const active=alerts.filter(a=>!a.done&&!a.resolvedAt);
    for(const row of rows)if(row.mode===mode&&!row.resolvedAt&&!active.some(a=>String(a.id)===row.alarmId))row.resolvedAt=new Date().toISOString();
    for(const a of active){const id=JSON.stringify([mode,a.id,a.createdAt||a.time||'']);if(rows.some(r=>r.id===id))continue;
-    rows.push({id,alarmId:String(a.id),mode,alarm:{id:a.id,title:a.title,detail:a.detail,stageIndex:a.stageIndex,severity:a.severity,value:a.value,unit:a.unit,threshold:a.threshold,time:a.time},status:'pending',createdAt:new Date().toISOString()});
+    rows.push({id,alarmId:String(a.id),mode,alarm:{id:a.id,title:a.title,detail:a.detail,stageIndex:a.stageIndex,severity:a.severity,dataSource:a.dataSource,value:a.value,unit:a.unit,threshold:a.threshold,time:a.time},status:'pending',createdAt:new Date().toISOString()});
    }
    if(JSON.stringify(rows)!==previous)save();void drain();
   },

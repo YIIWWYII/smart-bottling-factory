@@ -1,0 +1,95 @@
+/* 告警分析报告：独立报告页，沿用现有玻璃卡片与配色 */
+
+/* 助手里的报告页：有结构化报告时隐藏重复的标题/依据/小节标题 */
+.ai-alarm-report:has(.alarm-report-view)> .ai-alarm-report-meta,
+.ai-alarm-report:has(.alarm-report-view)> h2,
+.ai-alarm-report:has(.alarm-report-view)> time,
+.ai-alarm-report:has(.alarm-report-view)> .ai-alarm-evidence,
+.ai-alarm-report:has(.alarm-report-view) .ai-alarm-analysis> h3{display:none}
+.ai-alarm-report:has(.alarm-report-view) .ai-alarm-analysis{padding:0;background:none;border:0}
+
+/* 二次确认：弹窗形式，替代聊天流里的小卡片 */
+.modal.ai-confirm-modal{padding:0;background:transparent!important;border:0;box-shadow:none;max-width:min(560px,calc(100vw - 32px));width:min(560px,calc(100vw - 32px))}
+.ai-confirm-sheet{background:#fff;border-radius:0 0 16px 16px;overflow:hidden}
+.ai-confirm-modal>.modal-top{background:#fff!important;border-bottom:1px solid #e6edf5!important;padding:16px 22px!important;margin:0!important;border-radius:16px 16px 0 0}
+.ai-confirm-sheet-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 22px;border-bottom:1px solid #e6edf5}
+.ai-confirm-sheet-head small{font-size:11.5px;letter-spacing:.08em;color:#6d8296}
+.ai-confirm-sheet-head h2{margin:4px 0 0;font-size:20px;color:#1f3a52}
+.ai-confirm-sheet-head button{flex:none;display:grid;place-items:center;width:34px;height:34px;border:1px solid #dce6f0;border-radius:9px;background:#fff;color:#4a657d;cursor:pointer}
+.ai-confirm-sheet-head button:hover{background:#f1f6fb}
+.ai-confirm-modal .modal-top{background:#fff;border-bottom:1px solid #e1e7ee;padding:16px 22px;margin:0}
+.ai-confirm-modal-body{padding:18px 22px 6px}
+.ai-confirm-modal-body h3{margin:0 0 12px;font-size:19px;color:#22374b}
+.ai-confirm-modal-body dl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px}
+.ai-confirm-modal-body dl>div{padding:10px 12px;background:#f5f8fc;border:1px solid #e1e7ee;border-radius:10px}
+.ai-confirm-modal-body dt{font-size:12px;color:#6d8296}
+.ai-confirm-modal-body dd{margin:4px 0 0;font-size:14px;font-weight:600;color:#24405a}
+.ai-confirm-modal-reason{margin:0 0 10px;font-size:13.5px;line-height:1.7;color:#33485d}
+.ai-confirm-modal-note{margin:0;font-size:12px;color:#7b8fa3}
+.ai-confirm-modal-actions{display:flex;justify-content:flex-end;gap:10px;padding:14px 22px 18px}
+.ai-confirm-modal-actions button{min-height:40px;padding:8px 18px;border-radius:9px;font-size:14px;font-weight:600;cursor:pointer}
+.ai-confirm-modal-actions .secondary{border:1px solid #c8d7e4;background:#fff;color:#355b7c}
+.ai-confirm-modal-actions .primary{border:1px solid #2863ba;background:#2863ba;color:#fff}
+
+.alarm-report.modal{width:min(920px,calc(100vw - 24px));max-width:920px;max-height:calc(100dvh - 32px);overflow:auto;padding:22px 24px 26px;background:#f5f8fc;color:#243448;border:1px solid #c8d5e5;border-radius:18px}
+.alarm-report-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin:4px 0 14px}
+.alarm-report-head h2{margin:6px 0 4px;font-size:22px;line-height:1.3}
+.alarm-report-head p{margin:0;font-size:13px;color:#5b7288}
+.alarm-report-severity{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:650}
+.alarm-report-severity.tone-critical{background:#fde8e6;color:#a92f28}
+.alarm-report-severity.tone-warning{background:#fdf0dd;color:#8a5b12}
+.alarm-report-severity.tone-normal{background:#e6effc;color:#28558c}
+.alarm-report-state{flex:none;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600}
+.alarm-report-state.is-active{background:#fde8e6;color:#a92f28}
+.alarm-report-state.is-resolved{background:#e2f3e8;color:#226b45}
+.alarm-report-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:0 0 14px}
+.alarm-report-kpis>div{display:flex;flex-direction:column;gap:3px;padding:10px 12px;background:#fff;border:1px solid #dde7f0;border-radius:12px}
+.alarm-report-kpis span{font-size:12px;color:#6d8296}
+.alarm-report-kpis strong{font-size:15px;color:#22455f}
+.alarm-report-chart{padding:12px 14px;margin:0 0 14px;background:#fff;border:1px solid #dde7f0;border-radius:12px}
+.alarm-report-chart svg{display:block;width:100%;height:auto;max-height:220px}
+.alarm-report-chart svg text{font:11px 'IBM Plex Mono',sans-serif;fill:#6d8296}
+.alarm-report-chart-note{margin:6px 0 0;font-size:12px;color:#6d8296}
+.alarm-report-block{padding:14px 16px;margin:0 0 12px;background:#fff;border:1px solid #dde7f0;border-radius:12px}
+.alarm-report-block h3{margin:0 0 10px;font-size:15px;color:#22455f}
+.alarm-report-block h4{margin:10px 0 6px;font-size:13px;color:#33587a}
+.alarm-report-block p{margin:0;font-size:13.5px;line-height:1.7;color:#2b4157}
+.alarm-report-steps{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:8px}
+.alarm-report-steps li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;align-items:start;gap:8px}
+.alarm-report-step-dot{width:8px;height:8px;margin-top:6px;border-radius:50%;background:#2863ba;box-shadow:0 0 0 3px #2863ba22}
+.alarm-report-steps strong{display:block;font-size:13px;color:#22455f}
+.alarm-report-steps small{display:block;font-size:12px;color:#6d8296;line-height:1.5}
+.alarm-report-steps em{font-style:normal;font-size:11px;color:#8b9cad;font-variant-numeric:tabular-nums}
+.alarm-report-agent-meta{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}
+.alarm-report-agent-meta span{padding:2px 8px;border-radius:999px;background:#eef4fa;color:#4b6a85;font-size:11.5px}
+.alarm-report-tasks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.alarm-report-tasks li{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#3a5468}
+.alarm-report-task-state{flex:none;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600}
+.alarm-report-task-state.is-done{background:#e2f3e8;color:#226b45}
+.alarm-report-task-state.is-skip{background:#f0f2f5;color:#6d8296}
+.alarm-report-evidence ul{margin:0;padding-left:18px}
+.alarm-report-evidence li{font-size:13px;line-height:1.65;color:#2b4157}
+.alarm-report-tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.alarm-report-tool{padding:3px 9px;border-radius:8px;font-size:11.5px}
+.alarm-report-tool.is-ok{background:#e9f2fd;color:#28558c}
+.alarm-report-tool.is-fail{background:#fdeceb;color:#a92f28}
+.alarm-report-actions{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:7px}
+.alarm-report-actions li{font-size:13px;line-height:1.65;color:#2b4157}
+.alarm-report-actions strong{display:block;color:#22455f}
+.alarm-report-refs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+.alarm-report-refs li{padding:9px 11px;background:#f7fafd;border:1px solid #e4ecf4;border-radius:9px}
+.alarm-report-refs strong{display:block;font-size:13px;color:#22455f}
+.alarm-report-refs small{font-size:11.5px;color:#7b8fa3}
+.alarm-report-refs p{margin:4px 0 0;font-size:12.5px;line-height:1.6;color:#3a5468}
+.alarm-report-foot{margin-top:4px;font-size:11.5px;color:#7b8fa3}
+.alarm-report-range{position:relative;height:34px;margin:2px 10px 0}
+.alarm-report-range-band{position:absolute;left:0;right:0;top:6px;height:12px;border-radius:6px;background:linear-gradient(90deg,#e7f1e4,#eef5ea);border:1px solid #cfe0d4}
+.alarm-report-range-marker{position:absolute;top:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:2px}
+.alarm-report-range-marker::before{content:'';width:3px;height:22px;border-radius:2px;background:#2863ba}
+.alarm-report-range-marker.is-out::before{background:#d9534f}
+.alarm-report-range-marker em{margin-top:2px;font-style:normal;font-size:11.5px;font-weight:650;color:#22455f;white-space:nowrap}
+.alarm-report-range-ends{display:flex;justify-content:space-between;margin:2px 10px 2px;font-size:11px;color:#7b8fa3}
+.demo-shell .modal.alarm-report{background:#f4f7fb!important;backdrop-filter:none!important;color:#243448;padding:0}
+.alarm-report-sheet{background:#f4f7fb;padding:22px 24px 26px;min-height:100%;box-sizing:border-box}
+.alarm-report>.modal-top{position:sticky;top:0;z-index:1;background:#f4f7fb!important;border-bottom:1px solid #e1e7ee!important;padding:14px 24px!important;margin:0!important}
+@media(max-width:640px){.alarm-report.modal{padding:14px}.alarm-report-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}

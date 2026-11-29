@@ -1,0 +1,50 @@
+/* 视觉检测详细报告：卡片 + 分数条 + 四机位示意 */
+.vision-report{display:flex;flex-direction:column;gap:14px;padding:4px 2px 8px;color:#1f3a52}
+.vision-report-head{display:block!important}
+.vision-report-head>div{display:block!important}
+.vision-report-head small{display:block;white-space:nowrap}
+.vision-report-head h2{display:block;white-space:nowrap;margin:4px 0}
+.vision-report-head p{display:block}
+.vision-report-time{display:block;margin-top:6px}
+.vision-report-head small{font-size:11.5px;letter-spacing:.08em;color:#6d8296}
+.vision-report-head h2{margin:4px 0 4px;font-size:21px}
+.vision-report-head p{margin:0;font-size:12.5px;color:#5b7c99}
+.vision-report-time{font-size:12px;color:#7b8fa3;white-space:nowrap}
+.vision-report-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.vision-report-summary>div{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;background:#fff;border:1px solid #e1ebf5;box-shadow:0 6px 16px rgba(20,58,90,.05)}
+.vision-report-summary span{font-size:12px;color:#6d8296}
+.vision-report-summary strong{font-size:19px;color:#22455f}
+.vision-report-summary>div[data-tone='pass'] strong{color:#1f7a5e}
+.vision-report-summary>div[data-tone='review'] strong{color:#8a5b12}
+.vision-report-summary>div[data-tone='reject'] strong{color:#a92f28}
+.vision-report-chart{padding:14px 16px;border-radius:12px;background:#fff;border:1px solid #e1ebf5}
+.vision-report-chart h3{margin:0 0 10px;font-size:14px;color:#22455f}
+.vision-score-bars{display:flex;flex-direction:column;gap:8px}
+.vision-score-row{display:grid;grid-template-columns:56px minmax(0,1fr) 44px;align-items:center;gap:10px;font-size:12.5px}
+.vision-score-row>span{color:#5b7c99}
+.vision-score-row>em{font-style:normal;text-align:right;color:#33587a;font-variant-numeric:tabular-nums}
+.vision-score-track{position:relative;height:10px;border-radius:999px;background:#eef3f8;overflow:hidden}
+.vision-score-track i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:linear-gradient(90deg,#7fc4b2,#3ba88f)}
+.vision-score-track i[data-over='true']{background:linear-gradient(90deg,#e9a08f,#d9534f)}
+.vision-score-track b{position:absolute;top:-3px;bottom:-3px;width:2px;background:#8fa6bb}
+.vision-report-note{margin:8px 0 0;font-size:11.5px;color:#7b8fa3}
+.vision-bottle{padding:14px 16px;border-radius:12px;background:#fff;border:1px solid #e1ebf5}
+.vision-bottle.is-reject{border-color:#f0cdc9;background:linear-gradient(180deg,#fffdfd,#fff6f5)}
+.vision-bottle>header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.vision-bottle>header strong{font-size:15px;color:#22455f}
+.vision-bottle>header small{display:block;margin-top:2px;font-size:11.5px;color:#7b8fa3}
+.vision-bottle-verdict{padding:3px 10px;border-radius:999px;font-size:12px;font-weight:650;background:#e2f3e8;color:#1f7a5e}
+.vision-bottle.is-reject .vision-bottle-verdict{background:#fde8e6;color:#a92f28}
+.vision-bottle.is-review .vision-bottle-verdict{background:#fdf0dd;color:#8a5b12}
+.vision-bottle-conclusion{margin:8px 0 10px;font-size:13px;color:#33587a}
+.vision-cam-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.vision-cam{margin:0;display:flex;flex-direction:column;gap:6px}
+.vision-cam-frame{position:relative;border-radius:10px;overflow:hidden;background:#f2f7fc;border:1px solid #dde9f4;aspect-ratio:1/1}
+.vision-cam-frame svg{display:block;width:100%;height:100%}
+.vision-cam.is-reject .vision-cam-frame{border-color:#eec6c1}
+.vision-cam-tag{position:absolute;left:6px;top:6px;padding:1px 6px;border-radius:6px;font-size:10.5px;background:rgba(255,255,255,.86);color:#3a5468}
+.vision-cam figcaption{display:flex;justify-content:space-between;gap:6px;font-size:11.5px;color:#5b7c99}
+.vision-cam figcaption span.is-over{color:#b23b37;font-weight:600}
+.vision-defect-list{margin:10px 0 0;padding-left:18px;font-size:12.5px;color:#a92f28}
+.vision-report-foot{font-size:11.5px;color:#7b8fa3}
+@media(max-width:720px){.vision-report-summary{grid-template-columns:1fr 1fr}.vision-cam-grid{grid-template-columns:1fr 1fr}}

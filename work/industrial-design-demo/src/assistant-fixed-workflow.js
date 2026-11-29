@@ -1,40 +1,95 @@
-import demoQuestionData from '../config/demo-questions.json' with { type: 'json' };
-
-export const assistantQuestionsKey = 'hongmou-assistant-fixed-questions-v1';
+export const assistantQuestionsKey = 'hongmou-assistant-fixed-questions-v2';
 export const assistantRunsKey = 'hongmou-assistant-workflow-runs-v1';
-const defaultScenarios = ['general', 'industrial', 'industrial', 'point-select', 'alarm-report', 'alarm-report', 'device-command', 'bottle-match', 'alarm-report', 'point-select'];
+const defaultScenarios = ['general', 'industrial', 'industrial', 'point-select', 'alarm-report', 'alarm-report', 'device-command', 'bottle-match', 'alarm-report', 'point-select', 'industrial', 'alarm-wash', 'alarm-flame', 'vision-check'];
 export const assistantScenarioOptions = [
   ['general', '通用问题'], ['industrial', '工业问题'], ['point-select', '点选设备'],
   ['alarm-report', '告警报告'], ['device-command', '设备操作确认'], ['bottle-match', '瓶型与轨迹'],
+  ['alarm-wash', '水洗临界告警'], ['alarm-flame', '火焰传感器告警'], ['vision-check', '视觉检测报告'],
 ];
 
 export function getDefaultAssistantQuestions() {
-  const entries = demoQuestionData.questions.map((item, index) => ({
-    id: `question-${index + 1}`,
-    number: index + 1,
-    prompt: item.questions?.[0] || `问题${index + 1}`,
-    answer: item.answer || '',
-    needsConfirmation: false,
-  }));
-  entries.push({
-    id: 'question-7',
-    number: 7,
-    prompt: '调整设备参数并提交',
-    answer: '已生成一项待确认操作，请核对变更信息后选择确认或取消。',
-    needsConfirmation: true,
-  });
-  entries.push({ id: 'question-8', number: 8, prompt: '识别瓶型并核对轨迹', answer: '请查看瓶型与轨迹匹配链条：匹配时执行，不匹配时等待人工确认换轨迹。', needsConfirmation: true });
-  entries.push({ id: 'question-9', number: 9, prompt: '读取告警并生成分析报告', answer: '已读取平台告警快照，生成原因、影响和处置建议报告，并写入 AI 记录。', needsConfirmation: false });
-  entries.push({ id: 'question-10', number: 10, prompt: '回答当前点选设备', answer: '已读取当前点选设备的状态、指标和数据来源，返回固定设备说明。', needsConfirmation: false });
-  return entries.map((item, index) => {
-    const configured = { ...item, kind: defaultScenarios[index], needsConfirmation: item.needsConfirmation || ['device-command', 'bottle-match'].includes(defaultScenarios[index]) };
+  const entries = [
+    {
+      id: 'question-1', number: 1, kind: 'general', prompt: '你好',
+      answer: '我是鸿眸助手。可以直接问产线、设备和告警，也可以点选页面上的设备再提问。',
+      needsConfirmation: false,
+    },
+    {
+      id: 'question-2', number: 2, kind: 'industrial', prompt: '介绍一下装瓶产线',
+      answer: [
+        '结论：本线为 30000 瓶/小时的饮料装瓶产线，从瓶体预处理到仓储共九个工位，当前以模拟数据运行。',
+        '',
+        '依据：',
+        '- 预处理含输送、水洗、风洗三段，检测含气体安全检测、四机位外观检测与二次检测。',
+        '- 灌装前由饮料准备工位完成配比，灌装后经装箱、AGV 运输进入仓储。',
+        '',
+        '风险：任一检测工位下线都会让整线停在下游等待，节拍瓶颈通常在灌装与二次检测。',
+        '',
+        '建议：演示时优先查看预处理参数与四机位检测结果，其余工位状态可作背景信息。',
+      ].join('\n'),
+    },
+    {
+      id: 'question-3', number: 3, kind: 'point-select', prompt: '这台设备是做什么的',
+      answer: '已读取点选设备的状态、指标和数据来源。可以对它继续问读数含义、报警原因或操作步骤。',
+    },
+    {
+      id: 'question-4', number: 4, kind: 'device-command', prompt: '把水洗时间调到 45 秒',
+      answer: '已生成一项待确认操作：水洗时间 30 s → 45 s。请核对后选择确认或取消，确认只写入平台记录，不下发设备指令。',
+      needsConfirmation: true,
+    },
+    {
+      id: 'question-5', number: 5, kind: 'alarm-wash', prompt: '水洗时间到临界值了，分析一下',
+      answer: [
+        '事件：瓶体预处理 · PT-WASH-01 水洗时间触及上限临界值，级别为严重。',
+        '',
+        '依据：',
+        '- 当前设定值超出 10–40 s 的允许区间，来源为模拟设定值。',
+        '- 近期记录显示该参数在半小时内被人工调整过一次。',
+        '',
+        '判断：设定值越界说明参数被设到范围外，不等同于设备损坏；实际影响取决于喷淋覆盖是否达标。',
+        '',
+        '建议：',
+        '1. 由有权人员把水洗时间恢复到 10–40 s，生成调整单并确认。',
+        '2. 抽查该时段瓶体清洗效果，重点看瓶口与瓶底残留。',
+        '3. 复查喷淋压力与喷嘴是否堵塞，排除假性延长。',
+      ].join('\n'),
+    },
+    {
+      id: 'question-6', number: 6, kind: 'alarm-flame', prompt: '火焰传感器报警了，怎么处理',
+      answer: [
+        '安全优先：火焰传感器触发属于最高等级事件，先停机、断电、疏散，再排查数据。',
+        '',
+        '处置顺序：',
+        '1. 确认现场蜂鸣器与声光报警已启动，人员撤离到安全区。',
+        '2. 切断该工位动力电源与气源，停止输送。',
+        '3. 用现场灭火器材处置初起火情，火势失控立即拨打火警。',
+        '4. 通知安全负责人，记录触发时间、传感器编号与现场照片。',
+        '5. 复线前必须由安全负责人确认并书面记录。',
+        '',
+        '说明：本条为演示流程，实际以现场安全规程与消防预案为准。',
+      ].join('\n'),
+      needsConfirmation: true,
+    },
+    {
+      id: 'question-7', number: 7, kind: 'vision-check', prompt: '看看最近一次视觉检测结果',
+      answer: [
+        '最近一次四机位检测：1 个正常瓶、1 个异常瓶（演示数据）。',
+        '',
+        '异常瓶：YOLO 检出瓶口缺料，PatchCore 异常分数 0.87，整瓶判定 reject。',
+        '',
+        '建议：点开详细报告确认缺陷位置与同批次分布；异常品建议隔离，实际剔除情况需现场确认。',
+      ].join('\n'),
+    },
+  ];
+  return entries.map((item) => {
+    const configured = { ...item, needsConfirmation: Boolean(item.needsConfirmation) };
     return { ...configured, workflow: assistantScenarioTemplate(configured) };
   });
 }
 
 export function readAssistantQuestions() {
   try {
-    const stored = JSON.parse(localStorage.getItem(assistantQuestionsKey) || 'null');
+    const stored = JSON.parse(localStorage.getItem(assistantQuestionsKey) ?? localStorage.getItem('hongmou-assistant-fixed-questions-v1') ?? 'null');
     if (Array.isArray(stored) && stored.length) {
       const defaults = getDefaultAssistantQuestions();
       const entries = stored
@@ -46,7 +101,13 @@ export function readAssistantQuestions() {
           needsConfirmation: Boolean(item.needsConfirmation),
           kind: assistantScenarioOptions.some(([kind]) => kind === item.kind) ? item.kind : defaults.find(preset => preset.prompt === item.prompt)?.kind || 'general',
         }));
-      if (entries.length) return entries.map(item => ({ ...item, workflow: readScenarioWorkflow(item) }));
+      if (entries.length) {
+        // 新版本追加的演示场景按 prompt 合并进来，不覆盖用户已保存的条目。
+        const known = new Set(entries.map(item => item.prompt));
+        const additions = defaults.filter(item => ['alarm-wash', 'alarm-flame', 'vision-check'].includes(item.kind) && !known.has(item.prompt));
+        const merged = [...entries, ...additions].map((item, index) => ({ ...item, id: `question-${index + 1}`, number: index + 1 }));
+        return merged.map(item => ({ ...item, workflow: readScenarioWorkflow(item) }));
+      }
     }
   } catch {}
   return getDefaultAssistantQuestions();
@@ -75,8 +136,39 @@ function scenarioDetails(kind, target) {
     'bottle-match': { title: '瓶型与轨迹匹配', steps: [['识别瓶型', '怡宝'], ['核对轨迹', '怡宝轨迹，匹配'], ['模拟人工换品', '当前轨迹切换为可乐'], ['再次核对', '怡宝瓶型与可乐轨迹不匹配，建议切换回怡宝轨迹']] },
     'alarm-report': { title: '告警分析报告', steps: [['整理告警案例', '按工位和告警类型归类'], ['梳理排查项', '核对阈值、趋势和关联设备'], ['整理处置建议', '已生成报告内容']] },
     'device-command': { title: '设备操作二次确认', steps: [['整理操作上下文', target || '未点选设备'], ['生成操作建议', '已准备变更建议']] },
-    'point-select': { title: '点选设备问答', steps: [['读取点选对象', target || '未点选设备，使用预设问题'], ['匹配设备说明', '已选中预设说明']] },
-    industrial: { title: '工业知识问答', steps: [['匹配工艺资料', '已选中预设知识条目']] },
+    'point-select': { title: '点选设备问答', steps: [['读取点选对象', target || '未点选设备，使用预设问题'], ['工具 · 设备档案', '读取状态、指标与数据来源'], ['匹配设备说明', '已选中预设说明']] },
+    industrial: { title: '工业知识问答', steps: [['匹配工艺资料', '已选中预设知识条目'], ['知识库 · 工艺规程', '命中 1 条，按版本引用'], ['技能 · 结构化输出', '结论 / 依据 / 风险 / 建议']] },
+    'alarm-wash': {
+      title: '水洗时间临界告警',
+      steps: [
+        ['读取告警事件', 'PT-WASH-01 水洗时间到达临界值'],
+        ['核对设定值与读数', '设定值触及上限阈值，读数同步偏高'],
+        ['知识库 · 清洗工艺', '命中清洗覆盖与喷淋时间要求'],
+        ['技能 · 告警分析', '按当前情况 / 依据 / 原因 / 建议输出'],
+        ['判断影响面', '影响瓶体清洗效果，暂未波及检测工位'],
+        ['生成处置建议', '建议复核喷淋压力并恢复设定值'],
+      ],
+    },
+    'alarm-flame': {
+      title: '火焰传感器告警',
+      steps: [
+        ['读取告警事件', '火焰传感器触发，安全等级最高'],
+        ['核对设备与联锁状态', '确认产线停机与联锁状态'],
+        ['知识库 · 安全规程', '命中火灾处置与疏散要求'],
+        ['技能 · 告警分析', '安全优先，先停机再排查'],
+        ['判断影响面', '涉及整线安全，需立即人工确认现场'],
+        ['生成处置建议', '停机、断电、疏散并通知安全负责人'],
+      ],
+    },
+    'vision-check': {
+      title: '视觉检测结果报告',
+      steps: [
+        ['读取检测记录', '四机位检测结果与判定'],
+        ['核对模型输出', 'YOLO 缺陷框与 PatchCore 异常分数'],
+        ['关联批次与工艺', '定位同批次历史检测'],
+        ['生成简要结论', '给出放行或复检建议'],
+      ],
+    },
     general: { title: '通用问题问答', steps: [] },
   };
   return details[kind] || details.general;

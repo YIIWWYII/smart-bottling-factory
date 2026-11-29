@@ -1,10 +1,13 @@
 import { selectAssistantObject, describeAssistantObject } from './assistantSelection';
 import './assistant-operations.css';
+import './assistant-skin.css';
 import { useEffect, useId, useRef, useState } from 'react';
 import { animate } from 'animejs';
 import { api, recordEvent, useTwin } from './TwinState';
-import { ReportText } from './ui';
+import { Modal, ReportText } from './ui';
 import AssistantPetPanel from './AssistantPetPanel';
+import AlarmReportView from './AlarmReportView';
+import VisionReportView from './VisionReportView';
 import { voicePreviewText } from './assistant-voices.js';
 import { petActions, petDisplayDefaults, petLevel, petReward, petSizeRange, petStorageKey, readPet, updatePet } from './assistant-pet';
 import {
@@ -21,6 +24,7 @@ const MAX_RUNS = 80;
 const autoSpeakKey = 'hongmou-assistant-auto-speak';
 const speechVoiceKey = 'hongmou-assistant-speech-voice';
 const speechRateKey = 'hongmou-assistant-speech-rate';
+const outputSpeedKey = 'hongmou-assistant-output-speed';
 // Chrome 在 cancel() 之后立刻 speak() 会吞掉开头一两个字；统一先等一拍再开口。
 const speechStartDelayMs = 1000;
 const speechVolumeKey = 'hongmou-assistant-speech-volume';
@@ -59,6 +63,7 @@ const voicePreview = { id: 'voice-preview', answer: voicePreviewText };
 const assistantSettingsSections = [
   { id: 'robot', title: '外观', Icon: Bot },
   { id: 'speech', title: '播报', Icon: Volume2 },
+  { id: 'output', title: '输出', Icon: Sparkles },
   { id: 'text', title: '文字', Icon: Type },
   { id: 'scenarios', title: '场景', Icon: ListChecks },
 ];
@@ -276,9 +281,25 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     const remaining = 6800 - (Date.now() - alarmPulse.at);
     if (remaining <= 0) { setAlarmed(false); return; }
     setAlarmed(true);
+    // 新告警时把助手打开到告警记录，分析完成后自动跳到报告页。
+    setOpen(true);
+    setView('alarms');
     const timer = window.setTimeout(() => setAlarmed(false), remaining);
     return () => window.clearTimeout(timer);
   }, [alarmPulse, dataMode]);
+  // 平台上的面板（如联合检测结论）可以请求助手打开某个页面。
+  useEffect(() => {
+    const openView = (event) => {
+      const next = event?.detail?.view;
+      if (next !== 'vision-report') return;
+      setVisionRecordId(event.detail.recordId || '');
+      setCompact(false);
+      setOpen(true);
+      setView(next);
+    };
+    window.addEventListener('hongmou:assistant-view', openView);
+    return () => window.removeEventListener('hongmou:assistant-view', openView);
+  }, []);
   const [robotMenuOpen, setRobotMenuOpen] = useState(false);
   const [pet, setPet] = useState(readPet);
   const [petGesture, setPetGesture] = useState(null);
@@ -287,6 +308,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
   const dispatchPet = (action) => setPet((current) => updatePet(current, action));
   const setPetDisplay = (value) => dispatchPet({ type: 'display', value });
   const [view, setView] = useState('chat');
+  const [visionRecordId, setVisionRecordId] = useState('');
   const [conversationView, setConversationView] = useState('chat');
   const [inspect, setInspect] = useState(false);
   const [hover, setHover] = useState(null);
@@ -310,6 +332,9 @@ export default function DigitalAssistant({ route, alarmPulse }) {
   });
   const speechSupported = !!(window.speechSynthesis && window.SpeechSynthesisUtterance);
   const speechVoiceLabel = useId();
+  const [outputSpeed, setOutputSpeed] = useState(() => savedNumber(outputSpeedKey, .5, 3, 1));
+  const outputSpeedRef = useRef(outputSpeed);
+  outputSpeedRef.current = outputSpeed;
   const [speechRate, setSpeechRate] = useState(() => savedNumber(speechRateKey, .6, 1.8, 1.1));
   const [speechVolume, setSpeechVolume] = useState(() => savedNumber(speechVolumeKey, 0, 1, 1));
   const speechSettings = useRef({});
@@ -357,6 +382,8 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     return interfaceScaleRange.default;
   });
   const [alarmSnapshot, setAlarmSnapshot] = useState(null);
+  const mountedAtRef = useRef(Date.now());
+  const openedAlarmRef = useRef(new Set());
   const [selectedAlarmId, setSelectedAlarmId] = useState(null);
   const [alarmRetry, setAlarmRetry] = useState({});
   const [compact, setCompact] = useState(false);
@@ -447,6 +474,17 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     const timer = window.setInterval(load, 2000);
     return () => { live = false; window.clearInterval(timer); request?.abort(); };
   }, [open, view, dataMode]);
+
+  useEffect(() => {
+    const rows = alarmSnapshot?.mode === dataMode ? alarmSnapshot?.rows : null;
+    if (!rows?.length) return;
+    const fresh = rows.find((row) => row.status === 'completed' && row.report && Date.parse(row.createdAt) > mountedAtRef.current && !openedAlarmRef.current.has(row.id));
+    if (!fresh) return;
+    openedAlarmRef.current.add(fresh.id);
+    setSelectedAlarmId(fresh.id);
+    setOpen(true);
+    setView('alarm-report');
+  }, [alarmSnapshot, dataMode]);
 
   const positionKey = compact ? 'compact' : open ? 'panel' : 'launcher';
   const fit = (x, y, width, height) => ({
@@ -888,15 +926,68 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     };
   }, [inspect, route]);
 
-  const submitQuestion = (value = question) => {
+  // 点选对象后问"这是什么/做什么"时，优先查知识库，按资料原文解释。
+  const knowledgeQuestion = (text) => /什么是|是什么|做什么|干什么|介绍|讲讲|作用|原理|流程|含义/.test(String(text || ''));
+  const knowledgeAnswer = async (text, picked) => {
+    try {
+      const query = [picked, text].filter(Boolean).join(' ');
+      const data = await api('/api/ai/integrations/knowledge-answer?q=' + encodeURIComponent(query.slice(0, 200)));
+      const docs = (data?.docs || []).filter((doc) => doc.section || doc.snippet);
+      if (!docs.length) return null;
+      const best = docs[0];
+      const body = best.section || best.snippet;
+      const paragraphs = body
+        .split(/\n+/)
+        .map((line) => line.replace(/^#{1,6}\s*/, '').trim())
+        .filter(Boolean);
+      const heading = paragraphs.length && (best.section || '').startsWith('## ') ? paragraphs.shift() : '';
+      const summary = paragraphs.slice(0, 4);
+      const answer = [
+        ...(heading ? [`**${heading}**`] : []),
+        summary.length ? summary.join('\n\n') : body,
+        '',
+        `依据：《${best.title}》${best.source ? '（' + best.source + '）' : ''}。`,
+        '说明：以上为平台内置演示资料，实际工艺以现场作业文件为准。',
+      ].join('\n');
+      return {answer, title: best.title, count: docs.length, source: best.source};
+    } catch {
+      return null;
+    }
+  };
+
+  const submitQuestion = async (value = question) => {
     if (!value.length || busy) return;
-    const { number, entry } = resolveAssistantQuestion(value, questions);
+    const { number, entry: configured } = resolveAssistantQuestion(value, questions);
+    const knowledge = number === null && target && knowledgeQuestion(value) ? await knowledgeAnswer(value, target) : null;
+    const entry = configured || (knowledge ? { prompt: value, answer: knowledge.answer, kind: 'point-select' } : null);
     if (!entry) {
       showNotice(number === null ? '请输入编号，或用开头的空格数选择场景。' : `尚未设置编号 ${number} 的模拟场景。`);
       return;
     }
     const context = target || document.querySelector('main [data-ai-context]')?.dataset.aiContext || document.querySelector('main h1')?.innerText || pageLabel(route);
     const run = { ...createAssistantWorkflowRun({ text: value, entry, route, target: context, selectedTarget: target }), conversationId };
+    if (knowledge) {
+      run.answer = knowledge.answer;
+      run.scenario = {
+        ...run.scenario,
+        title: '知识库解释',
+        steps: [
+          ['读取点选对象', target || context],
+          ['检索知识库', `命中 ${knowledge.count} 篇，引用《${knowledge.title}》`],
+          ['整理解释', '按资料原文说明来源与边界'],
+        ],
+      };
+      run.tasks = [
+        {id: 'task-0', title: '读取点选对象', status: 'completed'},
+        {id: 'task-1', title: '检索知识库', status: 'completed'},
+        {id: 'task-2', title: '整理解释', status: 'completed'},
+      ];
+      run.toolCalls = [
+        {id: 'tool-0', name: '点选对象', result: target || context, status: 'success'},
+        {id: 'tool-1', name: 'search_knowledge', result: `命中 ${knowledge.count} 篇`, status: 'success'},
+        {id: 'tool-2', name: '知识库 · ' + knowledge.title, result: knowledge.source || '知识库', status: 'success'},
+      ];
+    }
     stopSpeech();
     setOpen(true);
     setView('chat');
@@ -906,24 +997,31 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     setActiveRun({ run, step: 0, phase: 'workflow' });
     const stages = assistantWorkflowStages(run);
     const characters = Array.from(run.answer);
-    const chunkSize = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      ? characters.length : Math.max(2, Math.ceil(characters.length / 100));
+    const speed = Math.min(3, Math.max(.5, Number(outputSpeedRef.current) || 1));
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const chunkSize = reduceMotion ? characters.length : Math.max(1, Math.round((characters.length / 100) * speed));
+    const tickMs = reduceMotion ? 24 : Math.max(8, Math.round(24 / speed));
+    // 真实模型的输出节奏是忽快忽慢的：每拍加一点随机抖动，偶尔来一次成块吐字。
+    const jitter = () => 0.55 + Math.random() * 1.1;
     const advance = (step) => {
       if (step < stages) {
         setActiveRun({ run, step, phase: 'workflow' });
-        busyTimerRef.current = window.setTimeout(() => advance(step + 1), 430);
+        busyTimerRef.current = window.setTimeout(() => advance(step + 1), Math.max(120, Math.round(430 / speed)));
         return;
       }
       const typeReply = (typed, partial = '') => {
-        const next = Math.min(characters.length, typed + chunkSize);
+        const burst = Math.random() < 0.12 ? 2.6 : 1;
+        const next = Math.min(characters.length, typed + Math.max(1, Math.round(chunkSize * jitter() * burst)));
         const answer = partial + characters.slice(typed, next).join('');
         if (next < characters.length) {
           setActiveRun({ run, step: stages, partial: answer, phase: 'answer' });
-          busyTimerRef.current = window.setTimeout(() => typeReply(next, answer), 24);
+          busyTimerRef.current = window.setTimeout(() => typeReply(next, answer), Math.max(6, Math.round(tickMs * jitter())));
           return;
         }
         const finished = { ...run, durationMs: Date.now() - Date.parse(run.createdAt) };
-        recordEvent('ai', `问题${run.number} · ${run.scenario.title}：${run.answer}`, undefined);
+        // 平台其它地方只放一句结论：场景标题 + 回答第一句，避免把整段答复搬过去。
+        const gist = String(run.answer || '').replace(/\s+/g, ' ').trim().split(/[。；!?！？]/)[0] || '';
+        api('/api/ops/ai-log', { detail: `${run.scenario.title}｜${gist}`.slice(0, 70), ...(lock?.stageIndex !== undefined ? { stageIndex: lock.stageIndex } : {}) }).catch(() => {});
         persistRuns((currentRuns) => [finished, ...currentRuns].slice(0, MAX_RUNS));
         dispatchPet({ type: 'reward', id: finished.id });
         setActiveRun(null);
@@ -1139,6 +1237,8 @@ export default function DigitalAssistant({ route, alarmPulse }) {
   const renderConfirmation = (run) => {
     if (!run.confirmation) return null;
     const pending = run.confirmation.status === 'pending';
+    // 最新一条待确认走弹窗；更早的遗留项保留卡片，避免历史记录里消失。
+    if (pending && run.id === pendingConfirmationRun?.id) return null;
     return (
       <section className={`ai-confirmation-card ${pending ? 'is-pending' : 'is-resolved'}`} aria-label="二次确认卡">
         <div className="ai-confirmation-heading"><Clock3 size={17} /><strong>{pending ? '等待二次确认' : run.confirmation.status === 'confirmed' ? '已确认' : '已取消'}</strong></div>
@@ -1153,6 +1253,30 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     );
   };
 
+  // 只为最新的这条运行弹窗；历史里遗留的待确认仍以卡片形式留在对话中。
+  const pendingConfirmationRun = runs[0]?.confirmation?.status === 'pending' ? runs[0] : null;
+  const renderConfirmationModal = () => {
+    const run = pendingConfirmationRun;
+    if (!run) return null;
+    return <Modal className="ai-confirm-modal" title="等待人工确认" eyebrow="智能体执行前确认" onClose={() => decideConfirmation(run.id, 'cancel')}>
+      <div className="ai-confirm-sheet">
+        <div className="ai-confirm-modal-body">
+          <h3>{run.confirmation.title}</h3>
+          <dl>
+            <div><dt>提交状态</dt><dd>{run.confirmation.before}</dd></div>
+            <div><dt>当前步骤</dt><dd>{run.confirmation.value}</dd></div>
+          </dl>
+          <p className="ai-confirm-modal-reason">{run.confirmation.reason}</p>
+          <p className="ai-confirm-modal-note">确认后只写入平台记录与任务清单，不下发设备指令；取消则本次不执行。</p>
+        </div>
+        <div className="ai-confirm-modal-actions">
+          <button type="button" className="secondary" onClick={() => decideConfirmation(run.id, 'cancel')}>取消</button>
+          <button type="button" className="primary" onClick={() => decideConfirmation(run.id, 'confirm')}>确认并记录</button>
+        </div>
+      </div>
+    </Modal>;
+  };
+
   const renderSpeechButton = (run) => {
     const current = speech?.id === run.id;
     const label = current ? (speech.paused ? '继续播报' : '暂停播报') : '播报回复';
@@ -1163,6 +1287,12 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     </span>;
   };
 
+  // 视觉检测场景跑完后给一个入口，详细报告在助手内的独立页面里看。
+  const reportLink = (run) => {
+    if (!String(run.scenario?.title || '').includes('视觉')) return null;
+    return <button type="button" className="ai-report-link" onClick={() => showView('vision-report')}>查看详细报告<ChevronRight size={15} /></button>;
+  };
+
   const renderRun = (run, active = null) => (
     <div className="ai-run-pair" key={run.id}>
       <div className="ai-user-turn"><article className="ai-message user" aria-label="你的提问"><p>{run.input.trim() && !/^\d+$/.test(run.input.trim()) ? run.input.replace(/^\d+\s+/, '').trim() : run.prompt}</p></article><time dateTime={run.createdAt} title={timeLabel(run.createdAt)}>{replyTime(run.createdAt)}</time></div>
@@ -1171,6 +1301,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
         {active?.phase === 'answer' && <p className="ai-final-answer is-streaming" aria-hidden="true">{active.partial}<span className="ai-stream-caret" /></p>}
         {!active && <>
           {run.answer && <p className="ai-final-answer">{run.answer}</p>}
+          {reportLink(run)}
           {renderConfirmation(run)}
           {run.answer && run.status !== 'stopped' && <div className="ai-answer-actions">{renderSpeechButton(run)}</div>}
         </>}
@@ -1192,6 +1323,12 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     // 语速与音量在下一次播报生效（SpeechSynthesis 不支持运行中改参数）
     try { localStorage.setItem(key, String(value)); } catch {}
   };
+  const changeOutputSpeed = (value) => {
+    const next = Math.min(3, Math.max(.5, Number(value) || 1));
+    setOutputSpeed(next);
+    try { localStorage.setItem(outputSpeedKey, String(next)); } catch {}
+  };
+
   const changeSpeechVoice = (value) => {
     setNotice('');
     setSpeechVoice(value);
@@ -1200,6 +1337,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
   };
   const showView = (next) => {
     if (view === 'settings' && next !== 'settings' && previewSpeaking) stopSpeech();
+    if (next === 'vision-report') setVisionRecordId('');
     setView(next);
     setSidebarOverlay(false);
   };
@@ -1211,6 +1349,12 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     setOpen(true);
   };
   const panelPosition = positions[positionKey];
+  const dockRect = panelPosition || {
+    left: Math.max(8, window.innerWidth - (panelSize?.width || 900) - 24),
+    top: Math.max(8, window.innerHeight - (panelSize?.height || 700) - 24),
+    width: panelSize?.width || 900,
+    height: panelSize?.height || 700,
+  };
   const robotMenuStyle = robotMenuOpen && !open && panelPosition ? {
     left: Math.max(8 - panelPosition.left, Math.min(0, window.innerWidth - 248 - panelPosition.left)),
     ...(panelPosition.top < window.innerHeight / 2 && { top: 'calc(100% + 7px)', bottom: 'auto' }),
@@ -1262,7 +1406,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
               if (narrow) setSidebarOverlay(!sidebarOverlay);
               else { setSidebarCollapsed(!sidebarCollapsed); setSidebarOverlay(false); }
             }}><PanelLeft size={19} /></button>
-            <strong className="ai-window-title" title={view === 'chat' ? chatTitle : undefined}>{view === 'chat' ? chatTitle : { alarms: '告警记录', 'alarm-report': '告警分析报告', settings: '助手设置', pet: '机器人养成', 'pet-shop': 'Token 商城' }[view]}</strong>
+            <strong className="ai-window-title" title={view === 'chat' ? chatTitle : undefined}>{view === 'chat' ? chatTitle : { alarms: '告警记录', 'alarm-report': '告警分析报告', 'vision-report': '视觉检测报告', settings: '助手设置', pet: '机器人养成', 'pet-shop': 'Token 商城' }[view]}</strong>
             <button type="button" className="ai-robot-settings" aria-label="机器人设置" title="机器人设置" onClick={() => showView(view === 'settings' ? 'chat' : 'settings')}><AssistantRobot {...petRobot} state={robotState} motion={!(view === 'pet' || (emptyChat && view === 'chat' && conversationView === 'chat'))} /></button>
           </>}
           {compact && <button className="ai-expand" onClick={() => setCompact(false)} aria-label="展开完整对话">展开</button>}
@@ -1302,6 +1446,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
           <button type="button" aria-pressed={conversationView === 'trace'} onClick={() => setConversationView('trace')}>轨迹</button>
         </nav>}
         {view === 'pet' || view === 'pet-shop' ? <AssistantPetPanel view={view} pet={pet} preview={<AssistantRobot {...petRobot} follow={robotFollow} state={alarmed ? 'alarm' : 'idle'} gesture={petGesture} size={112} />} onAction={playPetAction} dispatch={dispatchPet} showView={showView} /> : view === 'settings' ? <section className="ai-assistant-settings" aria-label="助手设置">
+          <div className="ai-settings-backbar"><button type="button" className="ai-settings-back" onClick={() => showView('chat')}><ArrowLeft size={16} />返回对话</button></div>
           <nav className="ai-settings-tabs" aria-label="设置分类">
             {assistantSettingsSections.map(({ id, title, Icon }) => <button key={id} type="button" aria-pressed={settingsSection === id} onClick={() => setSettingsSection(id)}><Icon size={16} aria-hidden="true" /><span>{title}</span></button>)}
           </nav>
@@ -1342,6 +1487,13 @@ export default function DigitalAssistant({ route, alarmPulse }) {
                 <SettingsSwitch label="自动播报回复" hint="回答生成后直接朗读" checked={autoSpeak} onChange={(event) => changeAutoSpeak(event.target.checked)} />
                 <SettingsSlider label="播报语速" hint="慢一点更容易听清" min={0.6} max={1.8} step={0.05} value={speechRate} display={`${speechRate.toFixed(2)}×`} onChange={(event) => changeSpeechSetting(speechRateKey, event.target.valueAsNumber)} />
                 <SettingsSlider label="播报音量" min={0} max={1} step={0.05} value={speechVolume} display={`${Math.round(speechVolume * 100)}%`} onChange={(event) => changeSpeechSetting(speechVolumeKey, event.target.valueAsNumber)} />
+              </div>
+            </>}
+            {settingsSection === 'output' && <>
+              <header className="ai-settings-head"><div><h2>输出方式</h2><p>回答按打字效果逐字出现；调快慢只影响本机显示，不影响回答内容。</p></div></header>
+              <div className="ai-settings-card">
+                <SettingsSlider label="输出速度" hint="慢 / 标准 / 快" min={0.5} max={3} step={0.25} value={outputSpeed} display={`${outputSpeed.toFixed(2)}×`} onChange={(event) => changeOutputSpeed(event.target.valueAsNumber)} />
+                <p className="ai-settings-note">慢速更适合讲解演示，快速适合连续追问；系统开启“减少动态效果”时自动整段显示。</p>
               </div>
             </>}
             {settingsSection === 'text' && <>
@@ -1393,8 +1545,18 @@ export default function DigitalAssistant({ route, alarmPulse }) {
           </section>}
 
           {view === 'chat' && (compact || conversationView === 'chat') && <div className={`ai-chat-stage${emptyChat ? ' is-empty' : ''}`}>
-            {emptyChat && <div className="ai-chat-welcome"><AssistantRobot {...petRobot} follow={robotFollow} state={robotState} size={92} /><h2>鸿眸助手</h2></div>}
-            {!emptyChat && !compact && <div className="ai-messages" ref={logRef} aria-live="polite">
+            {emptyChat && <div className="ai-chat-welcome">
+          <div className="ai-chat-avatar"><AssistantRobot {...petRobot} follow={robotFollow} state={robotState} size={92} /></div>
+          <h2>鸿眸助手</h2>
+          <p className="ai-chat-tagline">装配产线的智能操作台 · 查数据、看告警、执行操作</p>
+          <div className="ai-chat-capabilities">
+            <span><i data-tone="blue" />生产数据</span>
+            <span><i data-tone="amber" />告警分析</span>
+            <span><i data-tone="mint" />设备控制</span>
+          </div>
+        </div>}
+            {!emptyChat && !compact && <div className="ai-chat-pet" aria-hidden="true"><AssistantRobot {...petRobot} follow={false} state={robotState} size={38} /></div>}
+        {!emptyChat && !compact && <div className="ai-messages" ref={logRef} aria-live="polite">
               {conversationRuns.map((run) => renderRun(run, run.id === activeRun?.run.id ? activeRun : null))}
               {!activeRun && displayedRuns.at(-1)?.id === pet.lastRun && <p className="ai-pet-reward"><Coins size={14} />+{petReward.xp} XP · +{petReward.tokens} Token 币</p>}
             </div>}
@@ -1445,6 +1607,10 @@ export default function DigitalAssistant({ route, alarmPulse }) {
             </ol>}
           </section>}
 
+          {view === 'vision-report' && <section className="ai-alarm-page" aria-label="视觉检测报告">
+            <button className="ai-alarm-back" type="button" onClick={() => showView('chat')}><ArrowLeft size={16} />返回对话</button>
+            <VisionReportView recordId={visionRecordId} />
+          </section>}
           {viewingAlarms && <section className="ai-alarm-page" aria-label={view === 'alarms' ? '告警记录' : '告警分析报告'}>
             {view === 'alarm-report' && <button className="ai-alarm-back" type="button" onClick={() => showView('alarms')}><ArrowLeft size={16} />返回告警记录</button>}
             {alarmSnapshot?.mode === dataMode && alarmSnapshot?.error && <p className="ai-alarm-notice" role="status">告警记录同步失败，正在重试。</p>}
@@ -1465,7 +1631,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
               {selectedAlarm.alarm.detail && <section className="ai-alarm-evidence"><h3>告警依据</h3><p>{selectedAlarm.alarm.detail}</p></section>}
               <section className="ai-alarm-analysis" aria-label="分析与建议">
                 <h3>分析与建议</h3>
-                {selectedAlarm.status === 'completed' ? <ReportText text={selectedAlarm.answer} /> : selectedAlarm.status === 'failed' ? <>
+                {selectedAlarm.status === 'completed' ? (selectedAlarm.report ? <AlarmReportView report={selectedAlarm.report} resolvedAt={selectedAlarm.resolvedAt} /> : <ReportText text={selectedAlarm.answer} />) : selectedAlarm.status === 'failed' ? <>
                   <p role="status">分析未完成{selectedAlarm.error && '：' + selectedAlarm.error}</p>
                   <button className="ai-alarm-back" type="button" disabled={alarmRetry.pending} onClick={() => retryAlarmAnalysis(selectedAlarm.id)}>重试分析</button>
                   {alarmRetry.id === selectedAlarm.id && alarmRetry.error && <p role="alert">{alarmRetry.error}</p>}
@@ -1477,7 +1643,19 @@ export default function DigitalAssistant({ route, alarmPulse }) {
         </div>
         </div>
       </>}
+      {renderConfirmationModal()}
     </aside>
+    {open && !compact && !narrow && <button
+      type="button"
+      className="ai-robot-dock"
+      aria-label="鸿眸机器人"
+      title="鸿眸机器人 · 点一下打开外观设置"
+      style={{
+        left: dockRect.left - 84 >= 8 ? dockRect.left - 84 : dockRect.left + 10,
+        top: Math.max(8, Math.min(window.innerHeight - 92, dockRect.top + dockRect.height - 96)),
+      }}
+      onClick={() => { setSettingsSection('robot'); showView('settings'); }}
+    ><AssistantRobot {...petRobot} follow={false} state={robotState} size={56} /></button>}
     {inspect && !locked && <button className="ai-pick-cancel" data-ai-ignore onClick={() => {
       unlock(); setInspect(false); setCompact(false); setOpen(true);
     }}>点击页面内容提问 · 退出点选（Esc）</button>}

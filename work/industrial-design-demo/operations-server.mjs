@@ -509,6 +509,16 @@ const defaults=[
   }
   if(p==='/api/ops/cameras'&&write){requireRole(user,['admin','engineer']);let sources;try{sources=validateCameraSources(body.items);}catch(e){fail(e.message);}db.preferences.cameraSources=[...(db.preferences.cameraSources||[]).filter(s=>!sources.some(c=>c.id===s.id)),...sources];log(user,'修改相机画面接口','四路实际相机地址','成功');save();return {items:sources};}
   if(p==='/api/ops/preferences'&&write){for(const k of ['dense','notifications'])if(typeof body[k]==='boolean')db.preferences[k]=body[k];log(user,'显示设置变更','工作区显示与通知偏好','成功',{after:{...db.preferences}});return db.preferences;}
+  if(p==='/api/ops/ai-log'&&write){
+    requireRole(user,['admin','engineer','operator','viewer']);
+    if(user.id==='none')fail('当前身份不可用。',403);
+    const detail=typeof body.detail==='string'?body.detail.trim():'';
+    if(!detail||detail.length>800)fail('AI 记录内容无效。');
+    const stage=body.stageIndex;
+    if(stage!==undefined&&!(Number.isInteger(stage)&&stage>=0&&stage<stages.length))fail('工位序号无效。');
+    log(user,'助手问答',detail,'成功',{category:'ai',source:'assistant-demo',...(stage!==undefined?{stageIndex:stage}:{})});
+    return {ok:true};
+  }
   if(p==='/api/ops/events'&&write){
    const labels={page:'打开页面',view:'切换视图',station:'切换工位',theme:'切换主题',export:'导出任务',read:'查看任务'};
    if(!labels[body.type]||typeof body.detail!=='string'||body.detail.length>160)fail('界面事件无效。');
