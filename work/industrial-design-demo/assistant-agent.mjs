@@ -1,4 +1,7 @@
 import {stages} from './src/data.js';
+import {searchKnowledge} from './knowledge-search.mjs';
+
+const localKnowledge=async query=>({documents:await searchKnowledge(query),serviceSource:'local-files',note:'知识检索服务未启动，改用仓库内置资料。'});
 const beijingTime=value=>Number.isFinite(Date.parse(value))?new Date(value).toLocaleString('sv-SE',{timeZone:'Asia/Shanghai'})+'+08:00':null;
 
 // Only these server-owned tools are reachable. The model cannot choose an HTTP route.
@@ -56,7 +59,7 @@ export function createAgentTools(ops,req,{proposal,commands}){
   const spec=agentTools.find(t=>t.name===name);if(!spec)throw Error('未知工具');
   if(Object.keys(args).some(k=>!(k in spec.arguments)))throw Error('存在未知工具参数');
   switch(name){
-   case 'search_knowledge':if(typeof args.query!=='string'||!args.query.trim()||args.query.length>500)throw Error('请提供检索关键词');{const r=await fetch('http://127.0.0.1:8891/knowledge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('知识检索服务不可用');return r.json();}
+   case 'search_knowledge':if(typeof args.query!=='string'||!args.query.trim()||args.query.length>500)throw Error('请提供检索关键词');{try{const r=await fetch('http://127.0.0.1:8891/knowledge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(3000)});if(!r.ok)throw Error('知识检索服务不可用');return await r.json();}catch{return localKnowledge(args.query);}}
    case 'query_products':{const c=await get('/api/ops/context');return {products:c.products.slice(0,30).map(p=>({id:p.id,name:p.name,code:p.code,category:p.category,spec:p.spec,ingredients:p.ingredients,recipeId:p.recipeId,enabled:p.enabled,version:p.version})),materials:(c.materials||[]).slice(0,40).map(m=>({id:m.id,name:m.name,unit:m.unit,quantity:m.quantity})),recipes:(c.documents||[]).filter(d=>d.kind==='recipe'&&d.status==='published').slice(0,20).map(d=>({id:d.id,title:d.title,productCode:d.productCode,version:d.version,settings:d.settings})),activeTask:c.activeTask?task(c.activeTask):null,tasks:c.tasks.slice(0,30).map(task),coverage:'当前快照：最多30个产品、40种物料、20份已发布配方和30个任务；未填写的字段未知，不能按展示图猜测。'};}
    case 'query_devices':{
     if(args.query!==undefined&&typeof args.query!=='string')throw Error('关键词必须为字符串');

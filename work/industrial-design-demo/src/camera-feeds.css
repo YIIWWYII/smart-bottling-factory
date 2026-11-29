@@ -32,3 +32,9 @@
 
 /* Match the corrected camera preview and the pixels sent for inspection. */
 .actual-camera>img,.actual-camera>video{transform:scaleX(-1)}
+.vision-report-entry{
+  display:inline-flex;align-items:center;gap:4px;margin-top:8px;padding:6px 12px;border-radius:9px;
+  border:1px solid #cfe0f2;background:#f2f8ff;color:#1c5a8f;font-size:12.5px;font-weight:650;cursor:pointer;
+  transition:background .16s,border-color .16s,transform .16s;
+}
+.vision-report-entry:hover{background:#e6f2ff;border-color:#b6d6f0;transform:translateY(-1px)}

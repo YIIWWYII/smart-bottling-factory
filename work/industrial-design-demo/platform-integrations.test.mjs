@@ -24,7 +24,7 @@ test('wrong bottle and incorrect whole-bottle verdict rejected',()=>{
 function mock(){
  let config={integrations:{coze:{enabled:true,baseUrl:'http://localhost:8888',workflowId:'wf',token:'private'},vision:{enabled:true,baseUrl:'http://localhost:8093',token:'private'},packages:[],records:[],commands:[]}},writes=0;
  const context={capabilities:[{id:'arm:rate',type:'NUMBER',min:1,max:20,label:'抓取节拍',unit:'瓶/min'}],controls:{'arm:rate':8},dataMode:'simulation',protocol:{enabled:false}};
- const ops={getAIConfig:async()=>structuredClone(config),setAIConfig:async c=>{config=structuredClone(c);},actor:r=>({id:r.headers.actor||'admin',role:r.headers.actor==='viewer'?'viewer':'admin'}),requireRole:(u,roles)=>{if(!roles.includes(u.role))throw Error('role denied');},log:async()=>{},route:async(req,res,body)=>{if(req.url==='/api/ops/context')return context;if(req.headers.actor==='viewer')throw Error('role denied');writes++;context.controls[body.id]=body.value;return {};}};
+ const ops={getAIConfig:async()=>structuredClone(config),setAIConfig:async c=>{config=structuredClone(c);},actor:r=>({id:r.headers.actor||'admin',role:r.headers.actor==='viewer'?'viewer':'admin'}),requireRole:(u,roles)=>{if(!roles.includes(u.role))throw Error('role denied');},log:async()=>{},route:async(req,res,body)=>{if(req.url==='/api/ops/context')return context;if(req.method==='GET')return {items:[],total:0};if(req.headers.actor==='viewer')throw Error('role denied');writes++;context.controls[body.id]=body.value;return {};}};
  const fetcher=async(url,options)=>({ok:true,json:async()=>url.endsWith('/inspect')?inspectDemo(JSON.parse(options.body),{version:'demo',rejectCamera:null}):{code:0,data:JSON.stringify({answer:'建议调整',tool_calls:[{name:'propose_change',arguments:{kind:'parameter',controlId:'arm:rate',value:12,reason:'用户要求'}}]})}});
  return {ops,fetcher,context,get writes(){return writes;}};
 }
@@ -158,7 +158,14 @@ test('changed setpoint and wrong actor cannot execute; permissions rechecked on 
 test('inspection idempotency, changed input conflict, uploaded package not implicitly activated',async()=>{
  const dir=await mkdtemp(path.join(os.tmpdir(),'bottle-handoff-'));try{
   const m=mock(),i=createIntegrations(m.ops,{fetcher:m.fetcher,uploadRoot:dir});
+  const logs=[];m.ops.log=async(...args)=>logs.push(args);
   const r=await i.route(req('/inspect'),input);assert.equal(r.verdict,'pass');assert.deepEqual(await i.route(req('/inspect'),input),r);
+  assert.equal(logs.filter(([,action])=>action==='AI 视觉检测结论').length,1);
+  const report=await i.route(req('/vision-report?recordId=r1','GET'),{});
+  assert.equal(report.sample,false);assert.equal(report.bottles[0].bottleId,r.bottleId);assert.equal(report.bottles[0].conclusion,r.conclusion);
+  assert.equal((await i.route(req('/vision-report','GET','viewer'),{})).sample,true);
+  assert.deepEqual((await m.ops.getAIConfig()).integrations.records,[r]);
+  await assert.rejects(i.route(req('/vision-report?recordId=missing','GET'),{}),/未找到/);
   await assert.rejects(i.route(req('/inspect'),{...input,images:[]}));
   const item=await i.route(req('/package'),{kind:'vision',name:'manifest.json',data:Buffer.from('{}').toString('base64')});assert.equal(item.status,'uploaded');
  }finally{await rm(dir,{recursive:true,force:true});}
@@ -270,6 +277,8 @@ test('automatic alerts produce an event-specific report when the remote service 
  assert.equal(result.serviceSource,'local-demo');
  assert.match(result.answer,/采样时长异常。事件已结束/);
  assert.match(result.answer,/采样时间 120 s，告警阈值 110 s/);
+ assert.doesNotMatch(result.answer,/当前 —/);
+ assert.equal(result.report.alarm.resolved,true);
  assert.match(result.answer,/排查建议/);
  assert.equal(m.writes,0);
 });
@@ -301,10 +310,12 @@ test('rehearsal configuration persists independently of real vision settings and
  const after=await i.route(req('', 'GET'),{});assert.deepEqual(after.vision,before.vision);assert.deepEqual(after.coze,before.coze);
 });
 test('preset monitor keeps stages scoped and does not call a real vision job or replace actual mode results',async()=>{
- const m=mock();let calls=0;const flow={taskId:'t',running:true,updated:1000,simulatedStages:Array(9).fill(true),stages:Array.from({length:9},()=>[])};flow.stages[2]=[{id:'b1',elapsed:0,duration:8}];
+ const m=mock();let calls=0;const logs=[];m.ops.log=async(...args)=>logs.push(args);const flow={taskId:'t',running:true,updated:1000,simulatedStages:Array(9).fill(true),stages:Array.from({length:9},()=>[])};flow.stages[2]=[{id:'b1',elapsed:0,duration:8}];
  m.ops.snapshot=()=>({dataMode:'simulation',materialFlow:flow,states:Array.from({length:9},()=>({source:'simulation'}))});const i=createIntegrations(m.ops,{fetcher:async()=>{calls++;throw Error('unexpected external call');}});
  await i.route(req('/vision-rehearsal'),{...rehearsalDefaults(),enabled:true});flow.updated=Date.now();await i.route(req('/vision-monitor','GET'),{});flow.stages[2][0].elapsed=7;const monitor=await i.route(req('/vision-monitor','GET'),{});
  assert.equal(monitor.rehearsal.active,true);assert.equal(monitor.records[0].bottleId,'b1');assert.equal(monitor.records[0].verdict,'pass');assert.equal(calls,0);
+ const report=await i.route(req('/vision-report?recordId='+encodeURIComponent(monitor.records[0].requestId),'GET'),{});assert.equal(report.bottles[0].bottleId,'b1');
+ assert.equal(logs.filter(([,action])=>action==='AI 视觉检测结论').length,1);
  m.ops.snapshot=()=>({dataMode:'real'});const real=await i.route(req('/vision-monitor','GET'),{});assert.equal(real.rehearsal.active,false);assert.equal(real.records.length,0);
 });
 
