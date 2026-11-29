@@ -49,7 +49,9 @@ export function createDeviceMechanics(root,{focus=null,stage=null}={}){
   effects.push({kind,code,rig,jets,splashes,particles,origin,axis,side,width,length,phase:0,dummy:new THREE.Object3D()});
  };
  for(const o of nodes){
-  const name=o.name.replaceAll('_',' '),code=o.userData.webDevice||stage,b=localBox(o),center=b.getCenter(new THREE.Vector3()),size=b.getSize(new THREE.Vector3());
+  const name=o.name.replaceAll('_',' '),code=o.userData.webDevice||stage;
+  if(!/Continuous hygienic PU belt|Rinse jet|Filling nozzle|Air hose|Animated agitator shaft|Diffused LED|Fill-level illuminator|Top lens|Side camera lens|Reject paddle|Reject ram|Dished sanitary vessel|Sealing bell|Vacuum gripper|Test manifold/i.test(name))continue;
+  const b=localBox(o),center=b.getCenter(new THREE.Vector3()),size=b.getSize(new THREE.Vector3());
   if(/Continuous hygienic PU belt/i.test(name)&&(!focus||focus==='PT-CV-01')){
    const axis=size.x>=size.z?'x':'z',length=Math.max(size[axis],.1),markers=[];
    for(let i=0;i<7;i++){const m=add(new THREE.BoxGeometry(axis==='x'?length*.018:size.x*.85,.004,axis==='z'?length*.018:size.z*.85),0x99e6e1,.7);m.position.copy(center);m.position.y=b.max.y+.006;markers.push(m);}
@@ -60,7 +62,9 @@ export function createDeviceMechanics(root,{focus=null,stage=null}={}){
   if(fill&&(!focus||['FIL-PUMP-01','FIL-HEAD-01'].includes(focus))){
    const length=.24,radius=.012,stream=add(new THREE.CylinderGeometry(radius,radius,length,8),0xffce66,.65);stream.position.copy(center);stream.position.y=b.min.y-length/2;
    const drops=[];for(let i=0;i<9;i++)drops.push(add(new THREE.SphereGeometry(radius*.8,6,4),0x91e7ff,.85));
-   effects.push({kind:'fill',code,mesh:stream,drops,up:false,length,base:stream.position.clone(),phase:0});
+   // Attach at the bind pose so the jet and its drops inherit the nozzle carriage stroke.
+   const carrier=new THREE.Group();carrier.name='FillingJetCarrier';group.add(carrier);for(const m of [stream,...drops])carrier.add(m);o.parent.attach(carrier);preserve.add(carrier);
+   effects.push({kind:'fill',carrier,code,mesh:stream,drops,up:false,length,base:stream.position.clone(),phase:0});
   }
   if(isParameterDrivenPart(name)&&(!focus||focus==='BEV-MIX-01')){
    // Rotate the shaft about its own geometric center, not the export origin.
@@ -142,5 +146,5 @@ export function createDeviceMechanics(root,{focus=null,stage=null}={}){
    if(e.kind==='sample'){const duration=number(v,'GAS-PUMP-01:sampleDuration',30);if(run&&v['GAS-PUMP-01:runState']!=='PAUSED')e.phase+=dt;const active=run&&v['GAS-PUMP-01:runState']!=='PAUSED'&&e.phase%(duration+2)<duration;e.dots.forEach((m,i)=>{m.visible=active;m.position.copy(e.center);m.position.x+=((e.phase*.15+i*e.length/6)%e.length)-e.length/2;m.position.y+=.025;});summary.sampleSeconds=duration;summary.sampleElapsed=e.phase%(duration+2);}
   }
   last=summary;return summary;
- },get state(){return last;},dispose(){geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());group.removeFromParent();}};
+ },get state(){return last;},dispose(){for(const e of effects)e.carrier?.removeFromParent();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());group.removeFromParent();}};
 }

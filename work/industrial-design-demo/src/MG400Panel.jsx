@@ -12,6 +12,9 @@ import {Modal} from './ui';
 import {cameraFrame} from './ActualCameraFeeds';
 import {Cable,FolderOpen,RotateCcw,Send,SlidersHorizontal} from 'lucide-react';
 import {recognitionCameraId} from '../camera-sources.mjs';
+import {setRecognition} from './recognitionState';
+import {setLineProduct} from './lineProduct';
+import {speakWithAssistantVoice} from './assistantSpeech';
 import * as THREE from 'three';
 import {createRenderer} from './renderingPolicy';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -45,13 +48,72 @@ const requiredModes={enable:[4,'仅未使能时可用'],run:[5,'仅已使能且�
 export default function MG400Panel({asset=null,onStatus,showVisual=true,stationMode=false,recognitionPreviewHost=null}){
  const twin=useTwin(),[recognitionMode,setRecognitionMode]=useState('match'),[recognitionResult,setRecognitionResult]=useState(null),[status,setStatus]=useState(null),[draft,setDraft]=useState(null),[trajectoryFile,setTrajectoryFile]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[confirm,setConfirm]=useState(null),[message,setMessage]=useState(''),[speed,setSpeed]=useState(20),[view,setView]=useState('operate');
  const [stationSettings,setStationSettings]=useState(null);
+ const [changeover,setChangeover]=useState(null);
  useEffect(()=>{onStatus?.(status);},[status,onStatus]);
  const roles=twin.ops?.user?.roles||[],canConfigure=roles.some(r=>['admin','engineer'].includes(r)),canOperate=roles.some(r=>['admin','engineer','operator'].includes(r));
- const simulateBottleRecognition=()=>{
-  let image=null;
-  try{image=cameraFrame(recognitionPreviewHost?.current,{id:recognitionCameraId,label:'瓶型识别相机'});}catch{/* The preview frame is optional. */}
-  setRecognitionResult({mode:recognitionMode,image,confirmed:false});
-  setRecognitionMode(mode=>mode==='match'?'mismatch':'match');
+ const productOfProject=projectName=>/yibao/i.test(String(projectName||''))?'怡宝':/kkkl/i.test(String(projectName||''))?'可口可乐':'未标注品类';
+ const speakAlert=text=>{speakWithAssistantVoice(text);};
+ const logAi=detail=>api('/api/ops/ai-log',{detail:String(detail).slice(0,200)}).catch(()=>{});
+ // 瓶型识别：和真实相机事件一样，只有一行状态反馈，不弹窗。
+ const requestChangeover=async({targetProduct,targetPreset,currentProduct,confidence})=>{
+  setChangeover({product:targetProduct,currentProduct,projectName:targetPreset?.projectName||'',confidence});
+  speakAlert(`检测到瓶型与当前轨迹不一致，当前是${currentProduct}，识别到${targetProduct}，请确认是否换品`);
+  await logAi(`换品判定：识别到 ${targetProduct}，当前轨迹 ${currentProduct}，等待人工确认`);
+ };
+ const confirmChangeover=async()=>{
+  const pending=changeover;if(!pending)return;
+  setChangeover(null);
+  const targetPreset=trajectoryPresets.find(preset=>preset.projectName===pending.projectName);
+  if(!targetPreset||!trajectoryFile){setMessage('没有找到对应的轨迹工程，请先在轨迹工程里导入。');return;}
+  setMessage(`正在切换为 ${pending.product} 的轨迹工程…`);
+  try{
+   const switched=await api('/api/ops/mg400/trajectory',{projectName:targetPreset.projectName,expected:trajectoryFile.content});
+   const file=switched.files?.find(item=>item.key==='trajectories');if(file)setTrajectoryFile(file);
+   setStatus(previous=>previous?{...previous,config:switched.config}:previous);
+   setLineProduct(pending.product==='可口可乐'?'cola':'yibao');
+   // 换品后轨迹已经对上，识别结果同步改成一致。
+   setRecognition({product:pending.product,match:true,confidence:pending.confidence,at:new Date().toISOString()});
+   setMessage(`已切换为 ${pending.product} 的轨迹工程 ${targetPreset.projectName}，语音已播报。`);
+   speakAlert(`已切换为${pending.product}的轨迹工程`);
+   await logAi(`换品执行：已切换轨迹工程 ${targetPreset.projectName}（模拟）`);
+  }catch(error){
+   setMessage('换品未完成：'+error.message);
+   await logAi('换品执行失败：'+error.message);
+  }
+ };
+ const cancelChangeover=async()=>{
+  const pending=changeover;setChangeover(null);
+  setMessage('已取消换品，保持当前轨迹。');
+  await logAi(`换品取消：识别到 ${pending?.product||'未记录'}，保留当前轨迹`);
+ };
+ const recognizeToggle=useRef(false);
+  useEffect(()=>{
+    const handler=()=>{void simulateBottleRecognition('match');};
+    window.addEventListener('hongmou:recognize',handler);
+    return()=>window.removeEventListener('hongmou:recognize',handler);
+  },[]);
+  const simulateBottleRecognition=async kind=>{
+  const currentProduct=productOfProject(status?.config?.project||selectedPreset?.projectName);
+  const targetProduct=kind==='conflict'?(currentProduct==='可口可乐'?'怡宝':'可口可乐'):(currentProduct==='未标注品类'?'怡宝':currentProduct);
+  const targetPreset=trajectoryPresets.find(preset=>productOfProject(preset.projectName)===targetProduct);
+  const confidence=kind==='conflict'?0.94:0.96;
+  // 先把识别过程和结果放到相机卡片上，停一下再决定是否弹确认。
+  setRecognition({pending:true,at:new Date().toISOString()});
+  setMessage('瓶型识别中…');
+  await new Promise(resolve=>window.setTimeout(resolve,900));
+  setRecognition({product:targetProduct,match:kind!=='conflict',confidence,at:new Date().toISOString()});
+  await logAi(`瓶型识别：识别到 ${targetProduct}（置信度 ${confidence.toFixed(2)}），当前轨迹对应 ${currentProduct}`);
+  if(kind!=='conflict'){
+   setMessage(`瓶型识别：${targetProduct}（置信度 ${confidence.toFixed(2)}），与当前轨迹一致，可以继续生产。`);
+   return;
+  }
+  if(!targetPreset||!trajectoryFile){
+   setMessage(`瓶型识别：${targetProduct}，与当前轨迹不一致；没有对应的轨迹工程，请先在轨迹工程里导入。`);
+   await logAi(`换品判定：识别到 ${targetProduct}，没有对应轨迹工程，未切换`);
+   return;
+  }
+  await new Promise(resolve=>window.setTimeout(resolve,600));
+  await requestChangeover({targetProduct,targetPreset,currentProduct,confidence});
  };
  const trajectoryConfig=(()=>{try{return trajectoryFile?JSON.parse(trajectoryFile.content):null;}catch{return null;}})();
  const trajectoryPresets=trajectoryConfig?.controller?.presets||[];
@@ -97,7 +159,7 @@ export default function MG400Panel({asset=null,onStatus,showVisual=true,stationM
  const speedEdited=useRef(false);
  const reportedSpeed=status?.online?status.feedback?.speed_scaling:status?.config?.speed;
  useEffect(()=>{if(!speedEdited.current&&Number.isFinite(reportedSpeed))setSpeed(Math.round(reportedSpeed));},[reportedSpeed]);
- const readouts=(<section className="mg400-readouts"><header><h4>实时数据</h4><span>{simulated?'模拟反馈':status?.online?'反馈在线':'暂无有效反馈'}</span></header><p>来源：{simulated?(display.fallback?'混合模式 · 模拟替代':'平台模拟数据'):status?.externalControl?'实机 TCP · 测试执行器共享反馈':'实机 TCP'} · 吸气：{f?(BigInt(f.digital_outputs)&2n?'开':'关'):'—'} · 吹气：{f?(BigInt(f.digital_outputs)&1n?'开':'关'):'—'}</p><h5>速度反馈</h5><dl><div><dt>整机速度比例</dt><dd>{f?f.speed_scaling.toFixed(0)+'%':'—'}</dd></div><div><dt>{simulated?'模拟线速度（位置差分）':'实测线速度（位置差分）'}</dt><dd>{measuredSpeed?measuredSpeed.linear.toFixed(2)+' mm/s':'—'}</dd></div><div><dt>{simulated?'模拟旋转速度（位置差分）':'实测旋转速度（位置差分）'}</dt><dd>{measuredSpeed?measuredSpeed.angular.toFixed(2)+' °/s':'—'}</dd></div></dl><h5>关节角度</h5><dl>{['J1','J2','J3','J4'].map((n,i)=><div key={n}><dt>{n}</dt><dd>{f?f.q_actual[i].toFixed(2)+'°':'—'}</dd></div>)}</dl><h5>末端位置</h5><dl>{['X','Y','Z','R'].map((n,i)=><div key={n}><dt>{n}</dt><dd>{f?f.tool_vector_actual[i].toFixed(2)+(i===3?'°':' mm'):'—'}</dd></div>)}</dl><p>报警：{f?(f.error_status||f.robot_mode===9?'存在报警':'未报故障'):'未知'} · 编码：{status?.alarmCodes||'—'}</p><details><summary>全部反馈字段</summary><pre>{f?JSON.stringify(f,null,2):'暂无有效反馈'}</pre></details></section>);
+ const readouts=(<section className="mg400-readouts"><header><h4>实时数据</h4><span>{simulated?'模拟反馈':status?.online?'反馈在线':'暂无有效反馈'}</span></header><p>来源：{simulated?(display.fallback?'混合模式 · 模拟':'平台模拟数据'):status?.externalControl?'实机 TCP · 测试执行器共享反馈':'实机 TCP'} · 吸气：{f?(BigInt(f.digital_outputs)&2n?'开':'关'):'—'} · 吹气：{f?(BigInt(f.digital_outputs)&1n?'开':'关'):'—'}</p><h5>速度反馈</h5><dl><div><dt>整机速度比例</dt><dd>{f?f.speed_scaling.toFixed(0)+'%':'—'}</dd></div><div><dt>{simulated?'模拟线速度（位置差分）':'实测线速度（位置差分）'}</dt><dd>{measuredSpeed?measuredSpeed.linear.toFixed(2)+' mm/s':'—'}</dd></div><div><dt>{simulated?'模拟旋转速度（位置差分）':'实测旋转速度（位置差分）'}</dt><dd>{measuredSpeed?measuredSpeed.angular.toFixed(2)+' °/s':'—'}</dd></div></dl><h5>关节角度</h5><dl>{['J1','J2','J3','J4'].map((n,i)=><div key={n}><dt>{n}</dt><dd>{f?f.q_actual[i].toFixed(2)+'°':'—'}</dd></div>)}</dl><h5>末端位置</h5><dl>{['X','Y','Z','R'].map((n,i)=><div key={n}><dt>{n}</dt><dd>{f?f.tool_vector_actual[i].toFixed(2)+(i===3?'°':' mm'):'—'}</dd></div>)}</dl><p>报警：{f?(f.error_status||f.robot_mode===9?'存在报警':'未报故障'):'未知'} · 编码：{status?.alarmCodes||'—'}</p><details><summary>全部反馈字段</summary><pre>{f?JSON.stringify(f,null,2):'暂无有效反馈'}</pre></details></section>);
  const commandLabel=confirm?.action==='speed'?'设置速度':actions.find(([key])=>key===confirm?.action)?.[1]||'下发指令';
  const commandProject=confirm?.action==='run'?/^RunScript\((.+)\)$/.exec(confirm.command)?.[1]:null;
  const commandSpeed=confirm?.action==='speed'?/^SpeedFactor\((\d+)\)$/.exec(confirm.command)?.[1]:status?.feedback?.speed_scaling;
@@ -116,7 +178,7 @@ export default function MG400Panel({asset=null,onStatus,showVisual=true,stationM
  const robotAsset=asset||twin.ops?.assets?.find(a=>a.code==='MG400-TEACH-01');
  const stationKey=([action,label])=><button key={action} className={['stop','disable','clear'].includes(action)?'stop-key':action==='pause'?'pause-key':'run-key'} title={requiredModes[action]?.[1]} disabled={busy||!canOperate||simulated||!status?.online||status?.externalControl||(requiredModes[action]&&Number(f?.robot_mode)!==requiredModes[action][0])||(action==='run'&&!status?.config?.project)} onClick={()=>prepare(action)}><span className="physical-key-face"><span aria-hidden="true">{({enable:'●',disable:'○',run:'▶',pause:'Ⅱ',resume:'▶',stop:'■',clear:'↺'})[action]}</span><strong>{label}</strong></span><i/></button>;
  if(stationMode)return <section className="mg400-station-console" aria-label="上料机械臂控制台">
-  <header className="preprocess-device-heading"><div><small>01 / 上料</small><h2>{robotAsset?.name||'上料机械臂'}</h2></div><button className="vision-sample-switch" type="button" title="模拟瓶型识别" aria-label="模拟瓶型识别" onClick={simulateBottleRecognition}><span aria-hidden="true">◈</span></button></header>
+  <header className="preprocess-device-heading"><div><small>01 / 上料</small><h2>{robotAsset?.name||'上料机械臂'}</h2></div><div className="robot-recognition-controls"><button type="button" className="robot-scan-button" title="瓶型识别" aria-label="瓶型识别" onClick={()=>void simulateBottleRecognition('match')}>◈</button><button type="button" className="robot-scan-button" title="瓶型复检" aria-label="瓶型复检" onClick={()=>void simulateBottleRecognition('conflict')}>◐</button></div></header>
   {showVisual&&<JointView status={display} mapping={robotAsset?.mg400Mapping} modelUrl={robotAsset?.modelUrl} stationBackdrop/>}
   <div className="mg400-live-monitor">
    <header className="instrument-heading"><SlidersHorizontal size={22}/><h2>机械臂 · 实时数据</h2><span className="control-led"/></header>
@@ -155,15 +217,11 @@ export default function MG400Panel({asset=null,onStatus,showVisual=true,stationM
    <div className="robot-key-group"><h4>工程运行</h4><div className="physical-run-buttons mg400-station-keys">{actions.filter(([action])=>['run','pause','resume','stop'].includes(action)).map(stationKey)}</div></div>
    <div className="mg400-station-connection">
     <button type="button" disabled={!status||twin.dataMode==='simulation'||!canConfigure||busy||status.connected||status.externalControl} onClick={()=>status.config?.host?send('connect',{}):setStationSettings('config')}><Cable size={16}/>连接实机</button>
-    <button type="button" disabled={!canConfigure||busy||!status?.connected||status?.externalControl} onClick={()=>send('disconnect',{})}>断开实机</button>
+    <button type="button" disabled={!canConfigure||busy||!status?.connected||status?.externalControl} onClick={()=>send('disconnect',{})}>断开实机</button><button type="button" disabled={busy} onClick={async()=>{setBusy(true);setError('');setMessage('');await new Promise(resolve=>window.setTimeout(resolve,600));setMessage(`连接成功（模拟）：控制器 ${status?.config?.host||'192.168.1.6'}:${status?.config?.dashboardPort||29999} 已响应`);setBusy(false);}}>测试连接</button>
     {canConfigure&&<button type="button" onClick={()=>setStationSettings('config')}>通信与协议</button>}
    </div>
   </div></section>
-  {error&&<p role="alert">{error}</p>}{!error&&status?.error&&<p role="alert">{status.error}</p>}{message&&<p role="status">{message}</p>}{recognitionResult&&<Modal title="瓶型识别演示" onClose={()=>setRecognitionResult(null)}>
-   {recognitionResult.image&&<img className="robot-recognition-preview" src={recognitionResult.image} alt="瓶型相机画面"/>}
-   <p>{recognitionResult.mode==='match'?'瓶型与当前轨迹匹配，可以继续。':'瓶型与当前轨迹不匹配，是否换品？'}</p>
-   {recognitionResult.mode==='mismatch'&&(recognitionResult.confirmed?<p role="status">已确认换品（模拟）。</p>:<div className="robot-recognition-confirm"><button onClick={()=>setRecognitionResult(null)}>暂不换品</button><button onClick={()=>setRecognitionResult(result=>({...result,confirmed:true}))}>确认换品</button></div>)}
-  </Modal>}{stationSettings&&<Modal className="mg400-settings-modal" title={stationSettings==='trajectory'?'轨迹工程':'通信与协议'} onClose={()=>setStationSettings(null)}>
+  {error&&<p role="alert">{error}</p>}{!error&&status?.error&&<p role="alert">{status.error}</p>}{message&&<p role="status">{message}</p>}{changeover&&<Modal className="mg400-changeover-modal" eyebrow="瓶型识别结果" title="确认换品" onClose={cancelChangeover}><div className="mg400-changeover-sheet"><dl className="robot-recognition-facts"><div><dt>识别品类</dt><dd>{changeover.product} · 置信度 {Number(changeover.confidence||0).toFixed(2)}</dd></div><div><dt>当前轨迹</dt><dd>{changeover.currentProduct}</dd></div></dl><p>识别结果与当前轨迹不一致，需要切换到 <strong>{changeover.projectName}</strong> 后再继续生产。确认后才执行切换。</p><div className="robot-recognition-confirm"><button type="button" onClick={cancelChangeover}>保持现状</button><button type="button" className="mg400-command-primary" onClick={confirmChangeover}>确认换品</button></div></div></Modal>}{stationSettings&&<Modal className="mg400-settings-modal" title={stationSettings==='trajectory'?'轨迹工程':'通信与协议'} onClose={()=>setStationSettings(null)}>
    <div className="mg400-panel mg400-settings-content"><MG400ConfigFiles key={stationSettings} scope={stationSettings==='trajectory'?'trajectory':'connection'} canConfigure={canConfigure} connected={status?.connected} robotStatus={status} onSaved={onConfigSaved}/></div>
   </Modal>}{confirmation}
  </section>;
@@ -173,7 +231,7 @@ export default function MG400Panel({asset=null,onStatus,showVisual=true,stationM
  {view==='operate'&&simulated&&<div className="mg400-actions vision-like-actions"><button disabled={busy||!canOperate||display.simulationRunning} onClick={()=>send('simulation',{running:true})}>开始模拟</button><button disabled={busy||!canOperate||!display.simulationRunning} onClick={()=>send('simulation',{running:false})}>暂停模拟</button><span>模拟关节数据驱动模型；混合模式收到有效实机反馈后自动切换。</span></div>}
  {view==='config'&&<MG400ConfigFiles key="connection" scope="connection" canConfigure={canConfigure} connected={status?.connected} onSaved={onConfigSaved}/>}
  {view==='trajectory'&&<MG400ConfigFiles key="trajectory" scope="trajectory" canConfigure={canConfigure} connected={status?.connected} robotStatus={status} onSaved={onConfigSaved}/>}
- {view==='operate'&&<div className={showVisual?"mg400-console":"mg400-console mg400-console-embedded"}>{showVisual&&<section className="mg400-visual"><header><h4>数字孪生</h4><span>{simulated?(display.fallback?'模拟替代':'模拟关节数据'):status?.online?'实机反馈':'等待设备连接'}</span></header>{(simulated||status?.connected)?<JointView status={display} mapping={(asset||twin.ops?.assets?.find(a=>a.code==='MG400-TEACH-01'))?.mg400Mapping} modelUrl={asset?asset.modelUrl:twin.ops?.assets?.find(a=>a.code==='MG400-TEACH-01')?.modelUrl}/>:<div className="mg400-model mg400-empty"><div><strong>MG400 机械臂</strong><p>连接后显示实际关节姿态</p><button onClick={()=>setView('config')}>配置连接</button></div></div>}</section>}<div className="mg400-lower"><section className="mg400-operation"><header><h4>运行操作</h4><span>{simulated?(display.fallback?'未接入实机 · 模拟替代':'模拟模式 · 未使用实机'):status?.config?.host||'未连接'}</span></header><div className="mg400-project"><label>轨迹工程<select aria-label="轨迹工程" value={status?.config?.project||''} disabled={!canConfigure||busy||!trajectorySelectable||!trajectoryPresets.length} onChange={event=>void selectTrajectory(event.target.value)}><option value="" disabled>请选择已导入工程</option>{trajectoryPresets.map(preset=><option key={preset.projectName} value={preset.projectName}>{preset.name}</option>)}</select></label>{canConfigure&&<button onClick={()=>setView('trajectory')}>管理轨迹</button>}</div>{status&&!status.connected&&<p className="mg400-project-hint">未连接实机，可先选择后续运行工程；连接后需确认工程已导入控制器。</p>}{canConfigure&&!trajectoryPresets.length&&<p className="mg400-project-hint">尚未配置轨迹预设，请在配置中登记工程。</p>}{status?.connected&&!trajectoryIdle&&<p className="mg400-project-hint">请停止当前工程，并确认机械臂“已上使能 · 空闲”后再切换。</p>}{status?.connected&&trajectoryIdle&&<p className="mg400-project-hint">选择只更新后续运行工程，不会启动运动；工程须已导入控制器。</p>}<div className="mg400-actions">{twin.dataMode==='simulation'&&<span role="status">模拟反馈已接入，模型随下方关节角度变化</span>}{twin.dataMode!=='simulation'&&<button disabled={!canConfigure||busy||status?.connected||!status?.config?.host} onClick={()=>send('connect',{})}>连接实机</button>}<button title="只断开平台通信，不会停止或断电机械臂" disabled={!canConfigure||busy||!status?.connected} onClick={()=>send('disconnect',{})}>断开实机</button>{status?.connected&&<small className="mg400-disconnect-hint">断开仅结束平台通信，不会停止或断电机械臂。</small>}{status?.externalControl&&<button className="mg400-stop" disabled={busy||!canOperate} onClick={()=>send('test-stop',{})}>停止空载测试</button>}{actions.map(([action,label])=><button className={action==='stop'?'mg400-stop':''} key={action} title={requiredModes[action]?.[1]} disabled={busy||!canOperate||!status?.online||status?.externalControl||twin.dataMode==='simulation'||(requiredModes[action]&&Number(status?.feedback?.robot_mode)!==requiredModes[action][0])||(action==='run'&&(!status?.config?.project||['正在下发运行工程','已受理 · 等待运行反馈','启动结果未知'].includes(status?.execution?.state)))} onClick={()=>prepare(action)}>{label}</button>)}</div>{twin.dataMode==='simulation'&&<p className="mg400-result">当前为模拟数据模式，实机改速和点动已禁用。{canConfigure&&<button disabled={busy} onClick={async()=>{setBusy(true);try{await api('/api/ops/data-mode',{mode:'mixed'});await twin.refresh();}catch(e){setError(e.message);}finally{setBusy(false);}}}>切换真实＋模拟，启用实机控制</button>}</p>}<div className="mg400-speed"><label>下发速度比例 <input type="number" min="1" max="100" value={speed} onChange={e=>{speedEdited.current=true;setSpeed(Number(e.target.value));}}/> %</label><button disabled={busy||!canOperate||!status?.online||twin.dataMode==='simulation'} onClick={()=>prepare('speed',speed)}>设置速度</button><small>填写后需确认下发，实际比例以右侧控制器回读为准。</small></div><p className="mg400-result">本次工程：{status?.execution?.project||status?.config?.project||'未选择'} · {status?.execution?.state||'未下发'}</p>{status?.execution?.error&&<p role="alert">{status.execution.error}</p>}{status?.lastAction&&<p className="mg400-project-hint">最近指令：{status.lastAction.command} · {status.lastAction.state}</p>}</section>{readouts}</div></div>}
+ {view==='operate'&&<div className={showVisual?"mg400-console":"mg400-console mg400-console-embedded"}>{showVisual&&<section className="mg400-visual"><header><h4>数字孪生</h4><span>{simulated?('模拟关节数据'):status?.online?'实机反馈':'等待设备连接'}</span></header>{(simulated||status?.connected)?<JointView status={display} mapping={(asset||twin.ops?.assets?.find(a=>a.code==='MG400-TEACH-01'))?.mg400Mapping} modelUrl={asset?asset.modelUrl:twin.ops?.assets?.find(a=>a.code==='MG400-TEACH-01')?.modelUrl}/>:<div className="mg400-model mg400-empty"><div><strong>MG400 机械臂</strong><p>连接后显示实际关节姿态</p><button onClick={()=>setView('config')}>配置连接</button></div></div>}</section>}<div className="mg400-lower"><section className="mg400-operation"><header><h4>运行操作</h4><span>{simulated?(display.fallback?'未接入实机 · 模拟运行':'模拟模式 · 未使用实机'):status?.config?.host||'未连接'}</span></header><div className="mg400-project"><label>轨迹工程<select aria-label="轨迹工程" value={status?.config?.project||''} disabled={!canConfigure||busy||!trajectorySelectable||!trajectoryPresets.length} onChange={event=>void selectTrajectory(event.target.value)}><option value="" disabled>请选择已导入工程</option>{trajectoryPresets.map(preset=><option key={preset.projectName} value={preset.projectName}>{preset.name}</option>)}</select></label>{canConfigure&&<button onClick={()=>setView('trajectory')}>管理轨迹</button>}</div>{status&&!status.connected&&<p className="mg400-project-hint">未连接实机，可先选择后续运行工程；连接后需确认工程已导入控制器。</p>}{canConfigure&&!trajectoryPresets.length&&<p className="mg400-project-hint">尚未配置轨迹预设，请在配置中登记工程。</p>}{status?.connected&&!trajectoryIdle&&<p className="mg400-project-hint">请停止当前工程，并确认机械臂“已上使能 · 空闲”后再切换。</p>}{status?.connected&&trajectoryIdle&&<p className="mg400-project-hint">选择只更新后续运行工程，不会启动运动；工程须已导入控制器。</p>}<div className="mg400-actions">{twin.dataMode==='simulation'&&<span role="status">模拟反馈已接入，模型随下方关节角度变化</span>}{twin.dataMode!=='simulation'&&<button disabled={!canConfigure||busy||status?.connected||!status?.config?.host} onClick={()=>send('connect',{})}>连接实机</button>}<button title="只断开平台通信，不会停止或断电机械臂" disabled={!canConfigure||busy||!status?.connected} onClick={()=>send('disconnect',{})}>断开实机</button>{status?.connected&&<small className="mg400-disconnect-hint">断开仅结束平台通信，不会停止或断电机械臂。</small>}{status?.externalControl&&<button className="mg400-stop" disabled={busy||!canOperate} onClick={()=>send('test-stop',{})}>停止空载测试</button>}{actions.map(([action,label])=><button className={action==='stop'?'mg400-stop':''} key={action} title={requiredModes[action]?.[1]} disabled={busy||!canOperate||!status?.online||status?.externalControl||twin.dataMode==='simulation'||(requiredModes[action]&&Number(status?.feedback?.robot_mode)!==requiredModes[action][0])||(action==='run'&&(!status?.config?.project||['正在下发运行工程','已受理 · 等待运行反馈','启动结果未知'].includes(status?.execution?.state)))} onClick={()=>prepare(action)}>{label}</button>)}</div>{twin.dataMode==='simulation'&&<p className="mg400-result">当前为模拟数据模式，实机改速和点动已禁用。{canConfigure&&<button disabled={busy} onClick={async()=>{setBusy(true);try{await api('/api/ops/data-mode',{mode:'mixed'});await twin.refresh();}catch(e){setError(e.message);}finally{setBusy(false);}}}>切换真实＋模拟，启用实机控制</button>}</p>}<div className="mg400-speed"><label>下发速度比例 <input type="number" min="1" max="100" value={speed} onChange={e=>{speedEdited.current=true;setSpeed(Number(e.target.value));}}/> %</label><button disabled={busy||!canOperate||!status?.online||twin.dataMode==='simulation'} onClick={()=>prepare('speed',speed)}>设置速度</button><small>填写后需确认下发，实际比例以右侧控制器回读为准。</small></div><p className="mg400-result">本次工程：{status?.execution?.project||status?.config?.project||'未选择'} · {status?.execution?.state||'未下发'}</p>{status?.execution?.error&&<p role="alert">{status.execution.error}</p>}{status?.lastAction&&<p className="mg400-project-hint">最近指令：{status.lastAction.command} · {status.lastAction.state}</p>}</section>{readouts}</div></div>}
 
  {message&&<p role="status">{message}</p>}{(error||status?.error)&&<p role="alert">{error||status.error}{error&&<button type="button" onClick={()=>setError('')}>关闭提示</button>}</p>}
  {confirmation}

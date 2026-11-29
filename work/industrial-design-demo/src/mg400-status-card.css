@@ -73,3 +73,38 @@
 .mg400-status-value>span{font-size:12px;line-height:1.45;color:#c1d8e5;font-weight:650}.mg400-status-value>strong{display:block;min-height:30px;font-size:22px;line-height:1.35;letter-spacing:-.02em;color:var(--status-accent,#67dbe9);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.mg400-status-value>strong small{font-size:12px;color:#b6cbd9;margin-left:4px;letter-spacing:0}.mg400-status-value>small{margin-top:auto;font-size:11px;line-height:1.4;color:#aec6d6}
 .mg400-status-card footer{margin:10px 0 0;color:#597687;font-size:11px;line-height:1.5}.mg400-status-card details{margin-top:10px;color:#4b6b7c}.mg400-status-card details summary{cursor:pointer;font-size:12px}.mg400-status-card dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.mg400-status-card dt{color:#607d8e;font-size:12px}.mg400-status-card dd{margin:0;color:#24475d;font-size:14px}
 @media(max-width:850px){.mg400-status-grid.three{grid-template-columns:1fr 1fr}.mg400-status-grid.signals{grid-template-columns:1fr 1fr}.mg400-status-grid.signals .mg400-status-value:last-child{grid-column:1/-1}.mg400-status-grid.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* 瓶型识别演示按钮与识别结果 */
+.robot-recognition-buttons{display:flex;gap:8px}
+.robot-recognition-button{border-radius:9px;padding:6px 12px;font-size:12.5px;font-weight:650;cursor:pointer;border:1px solid transparent;transition:transform .16s,box-shadow .16s,filter .16s}
+.robot-recognition-button:hover{transform:translateY(-1px);box-shadow:0 8px 18px rgba(20,58,90,.18)}
+.robot-recognition-button.is-match{background:#e3f4ec;border-color:#bfe3d2;color:#1f7a5e}
+.robot-recognition-button.is-conflict{background:#fdeae7;border-color:#f1c9c2;color:#a92f28}
+.robot-recognition-facts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 8px}
+.robot-recognition-facts>div{padding:8px 10px;border-radius:9px;background:#f4f8fc;border:1px solid #e2ebf5}
+.robot-recognition-facts dt{font-size:11.5px;color:#6d8296}
+.robot-recognition-facts dd{margin:2px 0 0;font-size:13px;font-weight:600;color:#22455f}
+/* 机械臂面板里的弹窗用不透明白底 */
+.mg400-panel .modal,.mg400-station-console .modal{background:#fff!important;backdrop-filter:none!important;color:#22374b}
+.mg400-panel .modal h2,.mg400-station-console .modal h2{color:#1f3a52}
+/* 瓶型识别：两个小图标入口，和标题栏其他控件同尺寸 */
+.robot-recognition-controls{display:flex;gap:6px}
+.robot-scan-button{
+  width:28px;height:28px;display:grid;place-items:center;border-radius:8px;
+  border:1px solid #cfe0ee;background:#f3f9fd;color:#3d6c8e;font-size:13px;line-height:1;cursor:pointer;
+  transition:background .16s,border-color .16s,color .16s;
+}
+.robot-scan-button:hover{background:#e4f1fb;border-color:#b7d4ea;color:#1c5a8f}
+.robot-scan-button:active{transform:translateY(1px)}
+/* 换品确认弹窗 */
+.mg400-changeover-modal{background:#fff!important;backdrop-filter:none!important;color:#22374b}
+.mg400-changeover-modal p{margin:10px 0 14px;font-size:13.5px;line-height:1.7;color:#33587a}
+.robot-recognition-confirm{display:flex;justify-content:flex-end;gap:10px}
+.robot-recognition-confirm button{min-height:38px;padding:7px 16px;border-radius:9px;font-size:13.5px;font-weight:650;cursor:pointer;border:1px solid #cfe0ee;background:#fff;color:#355b7c}
+.robot-recognition-confirm button:hover{background:#eef5fd}
+.robot-recognition-confirm .mg400-command-primary{border-color:#26679e;background:#26679e;color:#fff}
+.robot-recognition-confirm .mg400-command-primary:hover{background:#1f5a8c}
+.mg400-changeover-modal{padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important}
+.mg400-changeover-sheet{background:#fff;border-radius:16px;padding:18px 20px 16px;box-shadow:0 24px 70px rgba(10,30,50,.32)}
+.mg400-changeover-modal>.modal-top{background:#fff!important;border-bottom:0!important;padding:18px 20px 4px!important;margin:0!important;border-radius:16px 16px 0 0}
+.mg400-changeover-modal>.modal-top h2{color:#1f3a52}
+.mg400-changeover-sheet{border-radius:0 0 16px 16px!important;padding:0 20px 16px!important;box-shadow:none!important}

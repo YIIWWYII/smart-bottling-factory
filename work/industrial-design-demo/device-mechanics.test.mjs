@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {createDeviceMechanics} from './src/deviceMechanics.js';
 
@@ -28,4 +29,16 @@ test('wash asset effects follow flow, stage and pause without adding per-frame o
  const stopped=mechanics.update(.1,{...values,'PT-WASH-01:runState':'PAUSED'});
  assert.equal(stopped.rinseActive,false);
  assert.equal(count(),before);mechanics.dispose();assert.equal(mechanics.group.parent,null);
+});
+
+test('all six filling streams follow the 75 mm carriage stroke and stop on pause',async()=>{
+ const bytes=fs.readFileSync('public/models/factory-realistic/filler.glb');
+ const {scene}=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+ const mechanics=createDeviceMechanics(scene,{stage:'filler'}),carriage=scene.getObjectByName('Motion_filler');
+ const jets=carriage.children.filter(o=>o.name==='FillingJetCarrier');assert.equal(jets.length,6);
+ mechanics.update(.05,{});const streams=jets.map(j=>j.children[0]);assert.ok(streams.every(s=>s.visible));
+ const oldY=streams.map(s=>s.getWorldPosition(new Vector3()).y);carriage.position.y-=.075;
+ for(const [i,s] of streams.entries())assert.ok(Math.abs(s.getWorldPosition(new Vector3()).y-oldY[i]+.075)<1e-6);
+ mechanics.update(.05,{},()=>false);assert.ok(jets.every(j=>j.children.every(m=>!m.visible)));
+ mechanics.dispose();assert.ok(jets.every(j=>!j.parent));
 });

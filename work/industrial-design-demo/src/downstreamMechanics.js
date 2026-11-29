@@ -30,7 +30,7 @@ export function createDownstream(root,gltf){
   if(payload)bottleTargets.push({object:payload,height:.1,bottom:-.05});
   mixer.setTime(0);
  }
- let cargo,agvBase=agv?.position.clone();if(agv){agv.traverse(o=>{if(o.isMesh&&/shipping.?carton|carton.?seam|packing.?tape|barcode|traceability.?label/i.test(o.name)){o.visible=false;keep(o);}});cargo=carton(agv,'Transported full carton');cargo.g.position.set(0,.79,0);}
+ let cargo,agvBase=agv?.position.clone();const agvInstallParent=agv?.parent,agvStart=new THREE.Vector3(),agvEnd=new THREE.Vector3();if(agv){agv.traverse(o=>{if(o.isMesh&&/shipping.?carton|carton.?seam|packing.?tape|barcode|traceability.?label/i.test(o.name)){o.visible=false;keep(o);}});cargo=carton(agv,'Transported full carton');cargo.g.position.set(0,.79,0);}
  let inbound,carrier,rackBoxes=[];if(warehouse){
   warehouse.traverse(o=>{if(o.isMesh&&/shipping.?carton|carton.?seam|packing.?tape|barcode|traceability.?label/i.test(o.name)){o.visible=false;keep(o);}});
   const cell=group(warehouse,'Warehouse transfer cell');
@@ -52,8 +52,14 @@ export function createDownstream(root,gltf){
    packCell.userData.packedCount=packed;packCell.userData.cartonId=pack?.id||null;
   }
   if(agv){cargo.resize(transit?.count||12);cargo.g.visible=!!transit?.packed&&transit.packedCount===transit.count;const p=transit?materialProgress(paused?{...flow,running:false}:flow,transit):0;
-   if(!root.userData.agvHome)root.userData.agvHome=agvBase.clone();const start=packing?packing.position.clone().add(new THREE.Vector3(2,0,1.6)):agvBase.clone().add(new THREE.Vector3(-2,0,0)),end=warehouse?warehouse.position.clone().add(new THREE.Vector3(-2.5,0,1.8)):agvBase.clone().add(new THREE.Vector3(2,0,0));
-   agv.position.copy(transit?start.lerp(end,p):agvBase);cargo.g.userData.productTwin={kind:'product',id:transit?.id,name:'满箱成品',stageIndex:7,count:transit?.count||0};
+   // Asset placement already moves the wrapper. Convert the transport path to the vehicle's parent space once.
+   const wrapped=agv.parent!==agvInstallParent;
+   if(transit){
+    if(packing)packing.localToWorld(agvStart.set(2,0,1.6));else {if(wrapped)agvStart.set(0,0,0);else agvStart.copy(agvBase);agvStart.x-=2;agv.parent.localToWorld(agvStart);}
+    if(warehouse)warehouse.localToWorld(agvEnd.set(-2.5,0,1.8));else {if(wrapped)agvEnd.set(0,0,0);else agvEnd.copy(agvBase);agvEnd.x+=2;agv.parent.localToWorld(agvEnd);}
+    agv.position.copy(agv.parent.worldToLocal(agvStart.lerp(agvEnd,p)));
+   }else if(wrapped)agv.position.set(0,0,0);else agv.position.copy(agvBase);
+   cargo.g.userData.productTwin={kind:'product',id:transit?.id,name:'满箱成品',stageIndex:7,count:transit?.count||0};
   }
   if(inbound){const index=Math.max(0,slots.findIndex(s=>s.id===store?.storageSlot)),target=new THREE.Vector3(index%2?.88:-.88,.665+Math.floor(index/2)*1.16,0),p=store?materialProgress(paused?{...flow,running:false}:flow,store):0;
    inbound.resize(store?.count||12);inbound.g.visible=!!store?.storageSlot;const from=new THREE.Vector3(-2,.4,1.25),lift=new THREE.Vector3(target.x,target.y,1.25);

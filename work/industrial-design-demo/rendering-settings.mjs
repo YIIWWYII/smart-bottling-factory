@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process';
 
 export const renderingModes=['software','hybrid','hardware'];
 export function readRenderingMode(root){
- try {const mode=JSON.parse(fs.readFileSync(path.join(root,'.local-rendering.json'),'utf8')).mode;return renderingModes.includes(mode)?mode:'software';}catch{return 'software';}
+ try {const mode=JSON.parse(fs.readFileSync(path.join(root,'.local-rendering.json'),'utf8')).mode;return renderingModes.includes(mode)?mode:'hardware';}catch{return 'hardware';}
 }
 export function browserArgs(mode,profile,url){
  if(!renderingModes.includes(mode))throw Error('Unknown rendering mode');

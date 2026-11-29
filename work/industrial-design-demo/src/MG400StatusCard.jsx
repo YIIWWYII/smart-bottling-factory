@@ -29,7 +29,7 @@ export default function MG400StatusCard({status,lineSpeed=null,rotationSpeed=nul
  const valid=simulated?Boolean(display?.feedback):Boolean(display?.online&&Number.isFinite(age)&&age>=0&&age<=1500);
  const feedback=valid?display.feedback:null;
  const mode=feedback?.robot_mode,fault=Boolean(feedback&&(feedback.error_status||mode===9));
- const label=simulated?(display.fallback?'模拟替代':'模拟数据'):!valid?(display?.connected?'反馈过期':'未连接'):fault?'故障':({4:'未使能',5:'就绪',6:'拖拽',7:'运行中',10:'暂停',11:'点动'})[mode]||'状态待确认';
+ const label=simulated?('模拟数据'):!valid?(display?.connected?'反馈过期':'未连接'):fault?'故障':({4:'未使能',5:'就绪',6:'拖拽',7:'运行中',10:'暂停',11:'点动'})[mode]||'状态待确认';
  const speed=readNumber(feedback?.speed_scaling,'%');
  return <section className="mg400-status-card" aria-label="上料机械臂状态">
   <header><Activity size={20}/><div><h3>上料机械臂</h3><small>MG400-TEACH-01 · Dobot MG400</small></div><span className={`mg400-state ${simulated?'simulated':fault?'fault':valid?'online':'offline'}`} role="status">{label}</span></header>

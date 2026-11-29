@@ -38,3 +38,70 @@
   transition:background .16s,border-color .16s,transform .16s;
 }
 .vision-report-entry:hover{background:#e6f2ff;border-color:#b6d6f0;transform:translateY(-1px)}
+.actual-camera-recognition{display:flex;align-items:center;gap:6px;margin:6px 2px 0;font-size:12px;color:#4b6a85}
+.actual-camera-recognition b{font-size:13px;font-weight:700;color:#22455f}
+.actual-camera-recognition em{font-style:normal;font-size:11.5px;padding:1px 7px;border-radius:999px;background:#e2f3e8;color:#1f7a5e}
+.actual-camera-recognition em[data-match='false']{background:#fde8e6;color:#a92f28}
+.actual-camera-recognition small{margin-left:auto;color:#7b8fa3}
+.actual-camera-recognition.is-pending b{color:#8a5b12}
+.actual-camera-recognition.is-pending small{margin-left:auto;color:#8a8f96}
+.actual-camera-recognize{
+  border:1px dashed #b7d3ea;background:rgba(238,247,255,.7);color:#2f6189;
+  padding:8px 14px;border-radius:10px;font-size:12.5px;font-weight:650;cursor:pointer;
+  transition:background .16s,border-color .16s,color .16s;
+}
+.actual-camera-recognize:hover{background:#e4f2fe;border-color:#8ec0e6;color:#155381}
+/* 识别结果叠在卡片底部，避免被固定比例裁掉 */
+.actual-camera-recognition{
+  position:absolute!important;left:8px;right:8px;bottom:8px;z-index:3;margin:0!important;
+  padding:6px 9px;border-radius:9px;background:rgba(255,255,255,.94);
+  box-shadow:0 6px 16px rgba(20,58,90,.16);border:1px solid #dbe7f2;
+}
+/* 识别结果移到卡片右侧，竖排，避免压住中间按钮 */
+.actual-camera-recognition{
+  left:auto!important;right:8px!important;top:50%!important;bottom:auto!important;transform:translateY(-50%)!important;
+  flex-direction:column;align-items:flex-start;gap:2px;max-width:62%;padding:7px 10px;
+}
+.actual-camera-recognition b{font-size:13px;line-height:1.25}
+.actual-camera-recognition small{margin-left:0}
+/* 识别结果放在相机卡片外侧，不遮挡画面 */
+.actual-camera-cell{display:flex;align-items:center;gap:10px;min-width:0}
+.actual-camera-cell>.actual-camera{flex:1 1 auto;min-width:0}
+.recognition-card{
+  flex:0 0 auto;width:132px;display:flex;flex-direction:column;gap:3px;padding:10px 12px;
+  border-radius:11px;background:#fff;border:1px solid #dbe7f2;box-shadow:0 8px 20px rgba(20,58,90,.12);
+  font-size:12px;color:#4b6a85;
+}
+.recognition-card strong{font-size:14px;color:#22455f}
+.recognition-card em{font-style:normal;align-self:flex-start;padding:1px 8px;border-radius:999px;background:#e2f3e8;color:#1f7a5e;font-size:11.5px}
+.recognition-card em[data-match='false']{background:#fde8e6;color:#a92f28}
+.recognition-card small{color:#7b8fa3}
+/* 结果面板浮在卡片右侧，不挤占相机画面 */
+.actual-camera-cell{position:relative;display:block!important}
+.actual-camera-cell>.actual-camera{width:100%!important}
+.recognition-card{
+  position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);z-index:5;
+  flex:none;width:132px;
+}
+/* 识别结果固定在卡片右下角，按钮在有结果时会隐藏，不会重叠 */
+.actual-camera-recognition{
+  position:absolute!important;left:auto!important;right:8px!important;top:auto!important;bottom:8px!important;transform:none!important;
+  flex-direction:column;align-items:flex-start;gap:2px;max-width:70%;padding:7px 10px;margin:0!important;
+  border-radius:9px;background:rgba(255,255,255,.95);border:1px solid #dbe7f2;box-shadow:0 6px 16px rgba(20,58,90,.16);
+}
+.actual-camera-recognition small{margin-left:0}
+/* 结果卡片放在相机右侧的空白处，不占卡片、不遮画面 */
+.actual-camera-cell{position:relative}
+.recognition-card{
+  position:absolute;left:calc(100% + 12px);top:50%;transform:translateY(-50%);z-index:6;
+  display:flex;flex-direction:column;gap:3px;width:132px;padding:10px 12px;
+  border-radius:11px;background:#fff;border:1px solid #dbe7f2;box-shadow:0 8px 20px rgba(20,58,90,.14);
+  font-size:12px;color:#4b6a85;
+}
+.recognition-card strong{font-size:14px;color:#22455f}
+.recognition-card em{font-style:normal;align-self:flex-start;padding:1px 8px;border-radius:999px;background:#e2f3e8;color:#1f7a5e;font-size:11.5px}
+.recognition-card em[data-match='false']{background:#fde8e6;color:#a92f28}
+.recognition-card small{color:#7b8fa3}
+.recognition-card{
+  position:fixed!important;transform:translateY(-50%);z-index:80;
+}

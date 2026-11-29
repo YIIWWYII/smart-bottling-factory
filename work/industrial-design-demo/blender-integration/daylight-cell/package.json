@@ -1,0 +1,1 @@
+{"private":true,"type":"module","description":"Offline model export only; these tools are not served to browsers.","dependencies":{"@gltf-transform/core":"4.3.0","@gltf-transform/extensions":"4.3.0","@gltf-transform/functions":"4.3.0","meshoptimizer":"0.24.0"}}

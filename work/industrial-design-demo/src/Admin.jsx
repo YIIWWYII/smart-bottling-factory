@@ -32,7 +32,7 @@ const menuGroups=[
  {id:'planning',label:'02 任务管理',items:[{id:'schemes',label:'方案承接',en:'SCHEMES',icon:ClipboardList},{id:'tasks',label:'排程室',en:'SCHEDULING',icon:CalendarDays},{id:'production',label:'下发运行',en:'PRODUCTION',icon:Workflow},{id:'records',label:'档案室',en:'ARCHIVE',icon:BookOpen},{id:'deleted',label:'任务垃圾箱',en:'TRASH',icon:Box}]},
  {id:'execution',label:'03 执行跟踪',items:[{id:'ai',label:'识别与调控',en:'ADAPTIVE CONTROL',icon:BrainCircuit},{id:'logistics',label:'物流运输',en:'LOGISTICS',icon:ArrowRight},{id:'warehouse',label:'仓储管理',en:'WAREHOUSE',icon:Box}]},
  {id:'improvement',label:'04 运行审计',items:[{id:'alerts',label:'预警与处理',en:'EXCEPTIONS',icon:TriangleAlert},{id:'logs',label:'日志中心',en:'EVENT HISTORY',icon:FileText}]},
- {id:'configuration',label:'系统配置',items:[{id:'rendering',label:'渲染与性能',en:'RENDERING',icon:Settings2},{id:'connections',label:'设备配置',en:'DEVICE CONFIGURATION',icon:Cable},{id:'database',label:'数据配置',en:'DATA SOURCES',icon:BookOpen},{id:'models',label:'AI 配置',en:'AI CONFIGURATION',icon:BrainCircuit}]},
+ {id:'configuration',label:'系统配置',items:[{id:'rendering',label:'场景与渲染',en:'RENDERING',icon:Settings2},{id:'connections',label:'设备配置',en:'DEVICE CONFIGURATION',icon:Cable},{id:'database',label:'数据配置',en:'DATA SOURCES',icon:BookOpen},{id:'models',label:'AI 配置',en:'AI CONFIGURATION',icon:BrainCircuit}]},
 ];
 const menu=menuGroups.flatMap(group=>group.items.map(item=>({...item,groupId:group.id,groupLabel:group.label}))).concat({id:'vision',label:'AI 配置',en:'AI CONFIGURATION',groupId:'configuration',groupLabel:'系统配置',icon:BrainCircuit});
 

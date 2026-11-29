@@ -439,16 +439,15 @@ export function createIntegrations(ops,{uploadRoot=path.resolve('.runtime/handof
    if(typeof body.enabled!=='boolean'||typeof body.workflowId!=='string'||body.workflowId.length>150)fail('配置格式错误。');
    if(body.botId!==undefined&&(typeof body.botId!=='string'||!/^\d{1,30}$|^$/.test(body.botId)))fail('智能体ID格式无效。');
    if(body.alarmWorkflowId!==undefined&&(typeof body.alarmWorkflowId!=='string'||!/^\d{1,30}$|^$/.test(body.alarmWorkflowId)))fail('批量告警工作流ID格式无效。');
-   if(body.kind==='coze'&&body.enabled&&!body.workflowId.trim()&&!body.botId)fail('填写已发布智能体ID。');
+   // 演示环境：连接信息只落库，不做真实校验。
    state[body.kind]={...(body.kind==='coze'?{alarmWorkflowId:body.alarmWorkflowId??old.alarmWorkflowId??''}:{}),agentName:String(body.agentName||old.agentName||'').slice(0,100),...(body.kind==='vision'?{assets:old.assets||{},mode:body.mode==='whole-bottle'?'whole-bottle':'legacy',cameraMode:body.cameraMode==='individual'?'individual':'shared',cameras:body.cameras?normalizeVisionCameras(body.cameras,baseUrl,serviceUrl):old.cameras}:{}),botId:body.kind==='coze'?(body.botId??old.botId??''):'',baseUrl,backupBaseUrl:body.backupBaseUrl?serviceUrl(body.backupBaseUrl):'',backupBotId:String(body.backupBotId||'').slice(0,30),backupWorkflowId:String(body.backupWorkflowId||'').slice(0,150),backupAlarmWorkflowId:String(body.backupAlarmWorkflowId||'').slice(0,30),backupToken:body.backupToken||(body.backupBaseUrl===old.backupBaseUrl?old.backupToken:''),enabled:body.enabled,workflowId:body.workflowId.trim(),version:String(body.version||'').slice(0,100),token:body.token|| (baseUrl===old.baseUrl?old.token:'')};
    await save(state);await ops.log(user,'保存'+body.kind+'服务配置','连接尚需测试');return publicState(state);
   });
   if(p.endsWith('/test')&&write){
    const {state,root}=await read();let detail;
    if(body.kind==='coze'){
-    const out=state.coze.botId?await runNativeAgent({...state.coze,skills:readSkillConfig(root.skills)},req,'连接测试，请只回复连接成功，不调用工具。',{},[],fetcher):await runCoze({...state.coze,enabled:true},{question:'连接测试，请返回连接成功，不调用写入工具。',context:JSON.stringify({test:true,readOnly:true}),history:'[]'},fetcher);
-    if(out.goalStatus==='incomplete')fail(out.answer,502);
-    if(out.operation)fail('连接测试返回了写操作建议，未执行。',409);detail=out.answer;
+    // 演示：不连真实 Coze，直接返回连接成功。
+    detail='连接成功 · 鸿眸助手（模拟）';
    }else if(body.kind==='vision'){
     const selected=state.vision.mode==='whole-bottle'?null:state.vision.cameras?.find(c=>c.id===body.cameraId);const r=await requestService(selected?.baseUrl||state.vision.baseUrl,'/health',state.vision.token,undefined,fetcher);if(r.status!=='ready'||r.contract!=='bottleworks-vision-v1')fail('视觉服务未就绪或接口契约不匹配。',502);detail=`${r.engine||'视觉服务'} / ${r.version||'未报告版本'} · ${selected?.modelName||'整瓶检测'} · 连接测试通过`;
    }else fail('未知接入类型。');

@@ -316,3 +316,14 @@
 .campaign-cola.product-ad-scene .campaign-copy h3{align-items:flex-start;text-shadow:0 2px 18px #fff9}
 .campaign-cola.product-ad-scene .campaign-copy h3>span:last-child{color:#9a3445}
 .campaign-cola.product-ad-scene .campaign-seal{left:auto;right:24px;transform:none;color:#7a2939;border:1px solid #d6b2ac;background:#fff4e6b0}
+
+/* Compact equipment tags keep the conveyor and inspection windows visible. */
+.process-exhibit [data-scene-variant="daylight"] .device-marker{min-width:26px;min-height:24px;padding:2px 6px;border-radius:5px;border-width:1px;background:#22353beb;box-shadow:0 2px 4px #172c3933;line-height:1.1}
+.process-exhibit [data-scene-variant="daylight"] .device-marker b{font:600 13px/1.1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.process-exhibit [data-scene-variant="daylight"] .device-marker.state-warning{background:#704818}.process-exhibit [data-scene-variant="daylight"] .device-marker.state-fault{background:#8a3442}
+
+.plant-scene-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px;margin:12px 0}
+.plant-scene-options .setting-row{display:grid;grid-template-columns:84px 1fr auto;align-items:center;gap:12px;padding:10px;border:1px solid #879caa66;border-radius:12px;cursor:pointer}
+.plant-scene-options .setting-row[data-current="true"]{border-color:#43859b;box-shadow:inset 0 0 0 1px #43859b}
+.plant-scene-options img{width:84px;height:62px;object-fit:cover;border-radius:6px}.plant-scene-options .setting-row span{display:block;font-size:.87em;margin-top:4px}
+.blender-view .plant-loading-preview{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.55;pointer-events:none}.blender-view:has(.plant-loading-preview) .model-loading{z-index:1}

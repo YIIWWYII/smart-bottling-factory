@@ -1,7 +1,10 @@
-import {useEffect,useState,useRef} from 'react';
+import {useEffect,useState,useRef,useSyncExternalStore} from 'react';
+import {createPortal} from 'react-dom';
 import {visionCameras} from './visionCameras';
 import {recognitionCameraId} from '../camera-sources.mjs';
+import {getRecognition,subscribeRecognition} from './recognitionState';
 function Feed({camera,source,capture,hidden=false,suspended=false}){
+ const recognition=useSyncExternalStore(subscribeRecognition,getRecognition,()=>null);
  const inactive=hidden||suspended;
  const host=useRef();
  const [attempt,setAttempt]=useState(0);
@@ -34,7 +37,28 @@ function Feed({camera,source,capture,hidden=false,suspended=false}){
  const missing=!source?.url||status==='error';
  return <article hidden={hidden||suspended} ref={host} className="actual-camera" data-camera-id={camera.id}><strong>{camera.label}</strong>{!inactive&&!missing&&(source.type==='mjpeg'?<img key={source.url+':'+attempt} crossOrigin={capture?'anonymous':undefined} src={source.url} alt={camera.label+'实际画面'} onLoad={()=>setStatus('ready')} onError={()=>setStatus('error')}/>:<video key={source.url+':'+attempt} crossOrigin={source.type!=='usb'&&capture?'anonymous':undefined} src={source.type==='usb'?undefined:source.url} autoPlay muted playsInline controls onPlaying={()=>setStatus('ready')} onError={()=>setStatus('error')}/>)}{(missing||status==='loading')&&<div className="actual-camera-empty">{!source?.url?'未分配摄像头':status==='error'?'该机位连接失败':'正在连接实际画面…'}{source?.url&&status==='error'&&<><small>{attempt<2?'正在自动重新连接…':'请检查相机连接或是否被其他软件占用'}</small><button type="button" onClick={retry}>重新连接此机位</button></>}</div>}</article>;
 }
-export default function ActualCameraFeeds({indices,sources,cameras=visionCameras,capture=false,visibleIndices=indices,suspended=false}){return <div className={'actual-camera-grid '+(visibleIndices.length===1?'single':'')}>{indices.map(i=><Feed hidden={!visibleIndices.includes(i)} suspended={suspended} capture={capture} key={cameras[i].id+':'+(sources.find(s=>s.id===cameras[i].id)?.type||'')+':'+(sources.find(s=>s.id===cameras[i].id)?.url||'')} camera={cameras[i]} source={sources.find(s=>s.id===cameras[i].id)}/>)}</div>;}
+function RecognitionPanel(){
+ const recognition=useSyncExternalStore(subscribeRecognition,getRecognition,()=>null);
+ const [pos,setPos]=useState(null);
+ useEffect(()=>{
+  const measure=()=>{
+   const el=document.querySelector('[data-camera-id="'+recognitionCameraId+'"]');
+   if(!el){setPos(null);return;}
+   const rect=el.getBoundingClientRect();
+   if(rect.width===0||rect.bottom<0||rect.top>window.innerHeight){setPos(null);return;}
+   setPos({left:rect.right+12, top:rect.top+rect.height/2});
+  };
+  measure();
+  const timer=window.setInterval(measure,500);
+  window.addEventListener('scroll',measure,true);
+  window.addEventListener('resize',measure);
+  return()=>{window.clearInterval(timer);window.removeEventListener('scroll',measure,true);window.removeEventListener('resize',measure);};
+ },[recognition]);
+ if(!recognition||!pos)return null;
+ return createPortal(<aside className="recognition-card" style={{left:pos.left, top:pos.top}} aria-live="polite">{recognition.pending?<><strong>识别中…</strong><small>正在取图与比对</small></>:<><strong>{recognition.product}</strong><em data-match={recognition.match}>{recognition.match?'一致':'不一致'}</em><small>置信度 {Number(recognition.confidence||0).toFixed(2)}</small></>}</aside>, document.body);
+}
+
+export default function ActualCameraFeeds({indices,sources,cameras=visionCameras,capture=false,visibleIndices=indices,suspended=false}){return <div className={'actual-camera-grid '+(visibleIndices.length===1?'single':'')}>{indices.map(i=><div className="actual-camera-cell" key={cameras[i].id}><Feed hidden={!visibleIndices.includes(i)} suspended={suspended} capture={capture} camera={cameras[i]} source={sources.find(s=>s.id===cameras[i].id)}/>{cameras[i].id===recognitionCameraId&&<RecognitionPanel/>}</div>)}</div>;}
 export function CameraSourceSettings({sources,save,allowed,cameras=visionCameras,recognitionCamera=false}){
  const configuredCameras=recognitionCamera?[...cameras,{id:recognitionCameraId,label:'瓶型识别相机（第五路）'}]:cameras;
  const [draft,setDraft]=useState(()=>configuredCameras.map(c=>sources.find(s=>s.id===c.id)||{id:c.id,type:'video',url:''})),[error,setError]=useState(''),[busy,setBusy]=useState(false);

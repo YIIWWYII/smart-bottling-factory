@@ -508,7 +508,7 @@ const defaults=[
    if(old)list[list.indexOf(old)]=item;else list.push(item);log(user,old?'更新资源':'新增资源',name,'成功',{before:old||null,after:item});return item;
   }
   if(p==='/api/ops/cameras'&&write){requireRole(user,['admin','engineer']);let sources;try{sources=validateCameraSources(body.items);}catch(e){fail(e.message);}db.preferences.cameraSources=[...(db.preferences.cameraSources||[]).filter(s=>!sources.some(c=>c.id===s.id)),...sources];log(user,'修改相机画面接口','四路实际相机地址','成功');save();return {items:sources};}
-  if(p==='/api/ops/preferences'&&write){for(const k of ['dense','notifications'])if(typeof body[k]==='boolean')db.preferences[k]=body[k];log(user,'显示设置变更','工作区显示与通知偏好','成功',{after:{...db.preferences}});return db.preferences;}
+  if(p==='/api/ops/preferences'&&write){if('sceneVariant' in body){requireRole(user,['admin','engineer']);if(!['classic','daylight'].includes(body.sceneVariant))fail('未知的产线场景');db.preferences.sceneVariant=body.sceneVariant;log(user,'切换产线场景',body.sceneVariant==='classic'?'原版车间':'日光车间','成功');save();return db.preferences;}for(const k of ['dense','notifications'])if(typeof body[k]==='boolean')db.preferences[k]=body[k];log(user,'显示设置变更','工作区显示与通知偏好','成功',{after:{...db.preferences}});return db.preferences;}
   if(p==='/api/ops/ai-log'&&write){
     requireRole(user,['admin','engineer','operator','viewer']);
     if(user.id==='none')fail('当前身份不可用。',403);

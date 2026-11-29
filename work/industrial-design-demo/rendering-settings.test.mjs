@@ -5,13 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import {readRenderingMode,browserArgs} from './rendering-settings.mjs';
 
-test('missing or invalid settings always default to software',()=>{
+test('missing or invalid settings always default to hardware',()=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'bottle-rendering-'));
  try{
-  assert.equal(readRenderingMode(root),'software');
-  fs.writeFileSync(path.join(root,'.local-rendering.json'),'{bad');assert.equal(readRenderingMode(root),'software');
+  assert.equal(readRenderingMode(root),'hardware');
+  fs.writeFileSync(path.join(root,'.local-rendering.json'),'{bad');assert.equal(readRenderingMode(root),'hardware');
   for(const mode of ['software','hybrid','hardware']){fs.writeFileSync(path.join(root,'.local-rendering.json'),JSON.stringify({mode}));assert.equal(readRenderingMode(root),mode);}
-  fs.writeFileSync(path.join(root,'.local-rendering.json'),'{"mode":"other"}');assert.equal(readRenderingMode(root),'software');
+  fs.writeFileSync(path.join(root,'.local-rendering.json'),'{"mode":"other"}');assert.equal(readRenderingMode(root),'hardware');
  }finally{fs.rmSync(root,{recursive:true});}
 });
 test('software uses explicit SwiftShader; accelerated modes do not',()=>{

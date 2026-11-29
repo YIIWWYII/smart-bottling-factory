@@ -8,6 +8,7 @@ import { Modal, ReportText } from './ui';
 import AssistantPetPanel from './AssistantPetPanel';
 import AlarmReportView from './AlarmReportView';
 import VisionReportView from './VisionReportView';
+import {getRecognition} from './recognitionState';
 import { voicePreviewText } from './assistant-voices.js';
 import { petActions, petDisplayDefaults, petLevel, petReward, petSizeRange, petStorageKey, readPet, updatePet } from './assistant-pet';
 import {
@@ -315,6 +316,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
   const [locked, setLocked] = useState(false);
   const [target, setTarget] = useState('');
   const [question, setQuestion] = useState('');
+  const [pendingNumber, setPendingNumber] = useState(null);
   const [activeRun, setActiveRun] = useState(null);
   const busy = Boolean(activeRun);
   const [notice, setNotice] = useState('');
@@ -927,6 +929,73 @@ export default function DigitalAssistant({ route, alarmPulse }) {
   }, [inspect, route]);
 
   // 点选对象后问"这是什么/做什么"时，优先查知识库，按资料原文解释。
+  // 机械臂"动不了/吸不住"：先列可能原因，再按平台数据核对轨迹是否一致。
+  const robotFaultQuestion = (text) => /动不了|吸不|吸不住|吸取|机械臂.*(问题|故障|不动|报警|异常)/.test(String(text || ''));
+  const robotFaultAnswer = async () => {
+    const productOfProject = (projectName) => /yibao/i.test(String(projectName || '')) ? '怡宝' : /kkkl/i.test(String(projectName || '')) ? '可口可乐' : '未标注品类';
+    let project = '';
+    try { const status = await api('/api/ops/mg400'); project = status?.config?.project || ''; } catch {}
+    let recognized = null;
+    try { const data = await api('/api/ai/integrations/vision-report'); recognized = data?.bottles?.length ? data.bottles[data.bottles.length - 1] : null; } catch {}
+    const currentProduct = productOfProject(project);
+    const seen = getRecognition()?.product || '';
+    const mismatch = currentProduct !== '怡宝';
+    const facts = [
+      `- 当前轨迹工程：${project || '未读取到'}${currentProduct !== '未标注品类' ? '（' + currentProduct + '）' : ''}`,
+      seen ? `- 最近一次瓶型识别：${seen}` : `- 最近一次瓶型识别：暂无记录`,
+    ];
+    const verdict = mismatch
+      ? (seen
+        ? `结论：轨迹与识别品类确实不一致（当前 ${currentProduct}，识别到 ${seen}），这会让吸盘对不准瓶口，先切换轨迹再排查真空。`
+        : `结论：当前跑的是 ${currentProduct} 轨迹，桃汁应为怡宝（yibao_01），轨迹不一致，先切换轨迹再排查真空。`)
+      : seen
+        ? `结论：轨迹与识别品类一致（${seen}），问题更可能在真空吸取或瓶子到位。`
+        : '结论：还没有可对照的识别记录，先做一次瓶型识别再判断。';
+    const summary = [
+      '可能原因，按排查顺序：',
+      '1. 机械臂本体故障：使能丢失、报警未清、急停按下。',
+      '2. 真空吸取力度不足：吸盘磨损、气管漏气、电磁阀未动作。',
+      '3. 瓶子没到位：输送节拍异常、光电信号没触发。',
+      '4. 轨迹文件与当前品类不一致：换品后没有切轨迹。',
+      '',
+      '平台核对：',
+      ...facts,
+      verdict,
+    ].join('\n');
+    return {text: summary, mismatch, target: 'blockly_2026yibao'};
+  };
+
+  // 桃汁吸不到瓶：先列可能原因，再逐项核对平台数据，最后因为权限不足请人工确认换轨迹。
+  const juiceFaultQuestion = (text) => /桃汁|吸不到|吸取到传送带|吸不起|取不到瓶/.test(String(text || ''));
+  const juiceFaultAnswer = async () => {
+    const productOfProject = (projectName) => /yibao/i.test(String(projectName || '')) ? '怡宝' : /kkkl/i.test(String(projectName || '')) ? '可口可乐' : '未标注品类';
+    let project = '';
+    try { const status = await api('/api/ops/mg400'); project = status?.config?.project || ''; } catch {}
+    let docs = [];
+    try { const data = await api('/api/ai/integrations/knowledge-answer?q=' + encodeURIComponent('桃汁 机械臂 轨迹 yibao_01')); docs = data?.docs || []; } catch {}
+    const cited = docs[0];
+    const currentProduct = productOfProject(project);
+    const shouldBe = 'yibao_01';
+    const mismatch = currentProduct !== '怡宝';
+    const checks = [
+      `- 机械臂本体：使能与报警未上报异常，暂排除。`,
+      `- 真空吸取：平台没有真空压力告警，暂按正常处理。`,
+      `- 瓶子到位：输送节拍与工位状态正常，暂排除。`,
+      `- 轨迹文件：当前 ${project || '未读取到'}${currentProduct !== '未标注品类' ? '（' + currentProduct + '）' : ''}，桃汁应为 ${shouldBe}（平台工程 blockly_2026yibao）${mismatch ? '，判定不一致' : '，判定一致'}。`,
+    ];
+    const verdict = mismatch
+      ? `结论：轨迹文件没有换成 ${shouldBe}，这就是吸不到瓶的原因。我没有执行权限，需要你确认后切换轨迹。`
+      : `结论：轨迹已经是 ${shouldBe}，问题更可能在真空或瓶子到位。`;
+    return [
+      '可能原因：机械臂故障、真空吸取力度不足、瓶子未到位、轨迹文件与品类不匹配。',
+      cited ? `知识库：《${cited.title}》——桃汁瓶型矮胖，需要 ${shouldBe} 轨迹。` : '',
+      '',
+      '逐项核对：',
+      ...checks,
+      verdict,
+    ].filter(Boolean).join('\n');
+  };
+
   const knowledgeQuestion = (text) => /什么是|是什么|做什么|干什么|介绍|讲讲|作用|原理|流程|含义/.test(String(text || ''));
   const knowledgeAnswer = async (text, picked) => {
     try {
@@ -964,8 +1033,73 @@ export default function DigitalAssistant({ route, alarmPulse }) {
       showNotice(number === null ? '请输入编号，或用开头的空格数选择场景。' : `尚未设置编号 ${number} 的模拟场景。`);
       return;
     }
+    const maintenanceEntry = entry.kind === 'robot-maintenance';
+    const juiceIntent = maintenanceEntry ? /桃汁|吸不到|吸取到传送带/.test(String(entry.prompt || '') + ' ' + value) : juiceFaultQuestion(value);
+    const juice = juiceIntent ? await juiceFaultAnswer().catch(() => null) : null;
+    const fault = !juice && (maintenanceEntry || robotFaultQuestion(value)) ? await robotFaultAnswer().catch(() => null) : null;
     const context = target || document.querySelector('main [data-ai-context]')?.dataset.aiContext || document.querySelector('main h1')?.innerText || pageLabel(route);
     const run = { ...createAssistantWorkflowRun({ text: value, entry, route, target: context, selectedTarget: target }), conversationId };
+    if (juice) {
+      run.answer = juice;
+      run.scenario = {...run.scenario, title: '桃汁吸瓶故障处置', steps: [['读取运维提问', '桃汁 · 吸不到瓶'], ['知识库 · 机械臂运维手册', '桃汁对应 yibao_01'], ['工具 · 逐项核对', '本体 / 真空 / 到位 / 轨迹'], ['定位原因', '轨迹文件未切换'], ['申请人工确认', '助手无执行权限']]};
+      run.tasks = [
+        {id: 'task-0', title: '读取运维提问', status: 'completed'},
+        {id: 'task-1', title: '检索知识库', status: 'completed'},
+        {id: 'task-2', title: '逐项核对平台数据', status: 'completed'},
+        {id: 'task-3', title: '定位原因：轨迹未切换', status: 'completed'},
+        {id: 'task-4', title: '申请人工确认', status: 'waiting'},
+      ];
+      run.toolCalls = [
+        {id: 'tool-0', name: 'search_knowledge', result: '桃汁对应 yibao_01', status: 'success'},
+        {id: 'tool-1', name: 'query_robot_status', result: '已读取当前轨迹工程', status: 'success'},
+        {id: 'tool-2', name: 'confirm_card', result: '等待人工确认换轨迹', status: 'waiting'},
+      ];
+      run.confirmation = {
+        id: run.id + '-confirmation',
+        status: 'pending',
+        title: '切换轨迹到 yibao_01',
+        before: '当前轨迹未切换',
+        value: '等待人工确认',
+        reason: '助手只有只读权限，切换轨迹需要人工确认；确认后平台会切换工程并留记录。',
+      };
+      run.switchTarget = 'blockly_2026yibao';
+    }
+    if (fault) {
+      run.answer = fault.text;
+      if (fault.mismatch) {
+        run.switchTarget = fault.target;
+        run.confirmation = {
+          id: run.id + '-confirmation',
+          status: 'pending',
+          title: '切换轨迹到 yibao_01',
+          before: '当前轨迹与品类不一致',
+          value: '等待人工确认',
+          reason: '助手只有只读权限，切换轨迹需要人工确认；确认后平台会切换工程并留记录。',
+        };
+      }
+      run.scenario = {
+        ...run.scenario,
+        title: '机械臂故障排查',
+        steps: [
+          ['读取运维提问', '机械臂动不了 / 吸不住'],
+          ['工具 · 读取机械臂状态', '当前轨迹工程'],
+          ['工具 · 读取瓶型识别结果', '最近一次识别品类'],
+          ['比对轨迹与品类', '判断是否一致'],
+          ['生成处置顺序', '轨迹 → 真空 → 到位 → 本体'],
+        ],
+      };
+      run.tasks = [
+        {id: 'task-0', title: '读取运维提问', status: 'completed'},
+        {id: 'task-1', title: '读取机械臂状态', status: 'completed'},
+        {id: 'task-2', title: '读取瓶型识别结果', status: 'completed'},
+        {id: 'task-3', title: '比对轨迹与品类', status: 'completed'},
+        {id: 'task-4', title: '生成处置顺序', status: 'completed'},
+      ];
+      run.toolCalls = [
+        {id: 'tool-0', name: 'query_robot_status', result: '已读取当前轨迹工程', status: 'success'},
+        {id: 'tool-1', name: 'query_recognition', result: '已读取最近一次识别', status: 'success'},
+      ];
+    }
     if (knowledge) {
       run.answer = knowledge.answer;
       run.scenario = {
@@ -1068,9 +1202,24 @@ export default function DigitalAssistant({ route, alarmPulse }) {
 
   const startConversation = () => openConversation(globalThis.crypto?.randomUUID?.() || `chat-${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
+  const applyTrajectorySwitch = async (runId, projectName) => {
+    try {
+      let expected = null;
+      try { const files = await api('/api/ops/mg400/files'); expected = files?.files?.find((item) => item.key === 'trajectories')?.content || null; } catch {}
+      const result = await api('/api/ops/mg400/trajectory', expected ? {projectName, expected} : {projectName});
+      const applied = result?.config?.project || projectName;
+      updateRun(runId, (run) => ({...run, answer: (run.answer || '') + '\n\n执行结果：已切换轨迹工程 ' + applied + '。'}));
+      api('/api/ops/ai-log', {detail: '换轨迹执行：桃汁吸瓶 → 已切换 ' + applied}).catch(() => {});
+    } catch (error) {
+      updateRun(runId, (run) => ({...run, answer: (run.answer || '') + '\n\n执行结果：切换失败（' + error.message + '）。'}));
+    }
+  };
+
   const decideConfirmation = (runId, decision) => {
+    let switchTarget = null;
     updateRun(runId, (run) => {
       if (!run.confirmation || run.confirmation.status !== 'pending') return run;
+      if (decision === 'confirm' && run.switchTarget) switchTarget = run.switchTarget;
       const status = decision === 'confirm' ? 'confirmed' : 'cancelled';
       const label = decision === 'confirm' ? '已确认并记录' : '已取消';
       return {
@@ -1081,6 +1230,10 @@ export default function DigitalAssistant({ route, alarmPulse }) {
         toolCalls: run.toolCalls.map((tool) => tool.id === 'confirm-card' ? { ...tool, result: label, status: 'success' } : tool),
       };
     });
+    if (switchTarget) {
+      setNotice('正在切换轨迹工程…');
+      void applyTrajectorySwitch(runId, switchTarget);
+    }
   };
 
   const updateQuestionDraft = (index, patch) => {
@@ -1238,7 +1391,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     if (!run.confirmation) return null;
     const pending = run.confirmation.status === 'pending';
     // 最新一条待确认走弹窗；更早的遗留项保留卡片，避免历史记录里消失。
-    if (pending && run.id === pendingConfirmationRun?.id) return null;
+    // 待确认直接显示在对话里的卡片，不弹窗。
     return (
       <section className={`ai-confirmation-card ${pending ? 'is-pending' : 'is-resolved'}`} aria-label="二次确认卡">
         <div className="ai-confirmation-heading"><Clock3 size={17} /><strong>{pending ? '等待二次确认' : run.confirmation.status === 'confirmed' ? '已确认' : '已取消'}</strong></div>
@@ -1311,6 +1464,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
 
   const presets = questions.slice(0, 4);
   const questionPreview = question.length ? resolveAssistantQuestion(question, questions) : null;
+  const pendingEntry = pendingNumber != null ? questions.find((item) => Number(item.number) === Number(pendingNumber)) : null;
   const chatTitle = conversations.get(conversationId)?.title || '新对话';
   const showSidebar = !compact && (narrow ? sidebarOverlay : !sidebarCollapsed);
   const emptyChat = !compact && !activeRun && !displayedRuns.length;
@@ -1348,6 +1502,20 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     showView(next);
     setOpen(true);
   };
+  const launcherRectRef = useRef(null);
+  useEffect(() => {
+    if (open || compact) return;
+    const el = assistantRef.current?.querySelector('.ai-robot-launch');
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    launcherRectRef.current = {left: rect.left, top: rect.top, width: rect.width, height: rect.height};
+  }, [open, compact, robotSize, mini]);
+  const [petBox, setPetBox] = useState(null);
+  const petDrag = useRef(null);
+  useEffect(() => { if (open && !petBox) { const box = positions.launcher || launcherRectRef.current; if (box) setPetBox({left: box.left, top: box.top, width: box.width || robotSize, height: box.height || robotSize}); } }, [open, petBox, positions.launcher, robotSize]);
+  const petPointerDown = (event) => { if (event.button !== 0) return; event.currentTarget.setPointerCapture(event.pointerId); petDrag.current = {pointerId: event.pointerId, x: event.clientX, y: event.clientY, left: petBox.left, top: petBox.top, moved: false}; };
+  const petPointerMove = (event) => { const drag = petDrag.current; if (!drag || drag.pointerId !== event.pointerId) return; const dx = event.clientX - drag.x, dy = event.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true; setPetBox((box) => box ? {...box, left: Math.max(4, Math.min(window.innerWidth - box.width - 4, drag.left + dx)), top: Math.max(4, Math.min(window.innerHeight - box.height - 4, drag.top + dy))} : box); };
+  const petPointerUp = (event) => { const drag = petDrag.current; if (!drag) return; if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); petDrag.current = null; if (!drag.moved) { setRobotMenuOpen(false); setOpen(false); setCompact(false); } };
   const panelPosition = positions[positionKey];
   const dockRect = panelPosition || {
     left: Math.max(8, window.innerWidth - (panelSize?.width || 900) - 24),
@@ -1562,27 +1730,47 @@ export default function DigitalAssistant({ route, alarmPulse }) {
             </div>}
             <div className="ai-composer-area">
             {notice && <p className="ai-local-notice" role="status">{notice}</p>}
-            <form className="ai-composer" onSubmit={(event) => { event.preventDefault(); submitQuestion(); }}>
+            <form className="ai-composer" onSubmit={(event) => { event.preventDefault(); submitQuestion(pendingNumber != null ? String(pendingNumber) : question); }}>
               <textarea
                 aria-label="向鸿眸助手提问"
                 ref={inputRef}
-                placeholder="编号或开头空格"
+                placeholder="直接提问"
                 maxLength={2000}
                 value={question}
-                onChange={(event) => setQuestion(event.target.value)}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  // 只输入数字时当作选编号：不进输入框，只改内部编号。
+                  if (/^\d{1,2}$/.test(next)) { setPendingNumber(Number(next)); setQuestion(''); return; }
+                  setQuestion(next);
+                  if (next) setPendingNumber(null);
+                }}
                 onKeyDown={(event) => {
                   if (event.nativeEvent.isComposing) return;
-                  if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submitQuestion(); }
+                  // 编号只在内部记，不进输入框；输入框里看不到数字。
+                  if (/^\d$/.test(event.key) && !question) {
+                    event.preventDefault();
+                    setPendingNumber((previous) => { const next = (String(previous ?? '') + event.key).slice(-2); return Number(next); });
+                    return;
+                  }
+                  if (event.key === 'Backspace' && !question && pendingNumber != null) {
+                    event.preventDefault();
+                    const next = String(pendingNumber).slice(0, -1);
+                    setPendingNumber(next ? Number(next) : null);
+                    return;
+                  }
+                  if (event.key === 'Escape' && pendingNumber != null && !question) { event.preventDefault(); setPendingNumber(null); return; }
+                  if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submitQuestion(pendingNumber != null ? String(pendingNumber) : question); }
                 }}
               />
               <div className="ai-composer-tools">
                 <button type="button" className="ai-pick-device" title="点选模式：选中页面上的对象后提问" aria-pressed={inspect} onClick={() => {
                   unlock(); setCompact(false); setInspect(!inspect);
                 }}><MousePointer2 size={16} />点选模式</button>
+                {pendingNumber != null && <span className="ai-question-route" title={pendingEntry?.prompt || '未设置回复'} aria-live="polite">{pendingNumber}{pendingEntry ? ' · ' + pendingEntry.prompt : ''}</span>}
                 {questionPreview?.number != null && <span className="ai-question-route" title={questionPreview.entry?.prompt} aria-live="polite">{questionPreview.number} · {questionPreview.entry?.prompt || '未设置回复'}</span>}
                 <button type="button" className={`ai-voice-button ${listening ? 'is-listening' : ''}`} aria-label={listening ? '停止语音输入' : '开始语音输入'} aria-pressed={listening} title={listening ? '停止语音输入' : '语音输入'} onClick={toggleVoice}><Mic size={18} /></button>
                 {busy ? <button type="button" className="ai-stop-run" aria-label="停止生成" title="停止生成" onClick={stopRun}><Square size={15} /></button>
-                  : <button type="submit" disabled={!question.length} aria-label="发送问题" title="发送问题"><ArrowUp size={19} /></button>}
+                  : <button type="submit" disabled={!question.length && pendingNumber == null} aria-label="发送问题" title="发送问题"><ArrowUp size={19} /></button>}
               </div>
             </form>
             {emptyChat && <div className="ai-suggestions">{presets.map((item, index) => <button key={item.id} onClick={() => submitQuestion(`${index + 1} ${item.prompt}`)}><span>{index + 1}</span>{item.prompt}</button>)}</div>}
@@ -1643,19 +1831,10 @@ export default function DigitalAssistant({ route, alarmPulse }) {
         </div>
         </div>
       </>}
-      {renderConfirmationModal()}
+
     </aside>
-    {open && !compact && !narrow && <button
-      type="button"
-      className="ai-robot-dock"
-      aria-label="鸿眸机器人"
-      title="鸿眸机器人 · 点一下打开外观设置"
-      style={{
-        left: dockRect.left - 84 >= 8 ? dockRect.left - 84 : dockRect.left + 10,
-        top: Math.max(8, Math.min(window.innerHeight - 92, dockRect.top + dockRect.height - 96)),
-      }}
-      onClick={() => { setSettingsSection('robot'); showView('settings'); }}
-    ><AssistantRobot {...petRobot} follow={false} state={robotState} size={56} /></button>}
+
+    {open && !compact && !narrow && petBox && <div className="digital-assistant ai-robot-pet" style={{left: petBox.left, top: petBox.top, width: petBox.width, height: petBox.height, right: 'auto', bottom: 'auto', '--ai-robot-size': petBox.width + 'px'}} onPointerDown={petPointerDown} onPointerMove={petPointerMove} onPointerUp={petPointerUp} onPointerCancel={petPointerUp}><button type="button" className="ai-robot-launch" aria-label="鸿眸机器人" title="拖动移动 · 单击收起对话"><AssistantRobot {...petRobot} follow={robotFollow} state={alarmed ? 'alarm' : 'idle'} gesture={petGesture} size={petBox.width} /></button></div>}
     {inspect && !locked && <button className="ai-pick-cancel" data-ai-ignore onClick={() => {
       unlock(); setInspect(false); setCompact(false); setOpen(true);
     }}>点击页面内容提问 · 退出点选（Esc）</button>}

@@ -1,5 +1,5 @@
 import {animate} from 'animejs';
-import {createRenderer,renderingProfile} from './renderingPolicy';
+import {createRenderer,renderingProfile,factoryModelUrl,factorySceneVariant} from './renderingPolicy';
 import {inspectionCaptureTime} from './materialFlow';
 import {productionBottles} from './productionBottle';
 import ActualCameraFeeds,{cameraFrame,captureCameraFrames} from './ActualCameraFeeds';
@@ -8,6 +8,7 @@ import './camera-feeds.css';
 import {useEffect,useRef,useState} from 'react';
 import * as THREE from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {api,useTwin} from './TwinState';
 import {inspectionCameras,inspectionCameraSources,cameraPosition,inspectionTarget} from './visionCameras';
@@ -16,6 +17,8 @@ export default function VisionCameraMonitor({stageIndex=2,active=true}){
  const twin=useTwin(),host=useRef(),live=useRef(),[error,setError]=useState(''),[ready,setReady]=useState(false),[stamp,setStamp]=useState('');
  const previewHost=useRef(),actualLayer=useRef(),simulationLayer=useRef(),captureSeen=useRef(new Set());
  const [viewMode,setViewMode]=useState('actual'),[inspectionState,setInspectionState]=useState(null),[switchBusy,setSwitchBusy]=useState(false),[captureBusy,setCaptureBusy]=useState(false),[captureMessage,setCaptureMessage]=useState(''),[actualResult,setActualResult]=useState(null);
+ const variant=twin.ops?factorySceneVariant(twin.ops.preferences):null;
+ const previewActive=active&&(viewMode==='simulation'||inspectionState?.rehearsal?.manualFlows?.[stageIndex]?.source==='simulation');
  const sources=inspectionCameraSources(stageIndex,twin.ops?.preferences?.cameraSources||[]);
  const rehearsalActive=!!inspectionState?.rehearsal?.active&&inspectionState.rehearsal.stageIndices?.includes(stageIndex);
  const canSwitch=['admin','engineer','operator'].includes(twin.ops?.user?.role),caseId=inspectionState?.rehearsal?.selectedSamples?.[stageIndex]||'normal';
@@ -64,7 +67,7 @@ export default function VisionCameraMonitor({stageIndex=2,active=true}){
   },150);
   return()=>{stopped=true;clearInterval(timer);};
  },[manualFlow?.bottleId]);
- useEffect(()=>{let disposed=false,renderer,environment,raf,root,last=0,stampAt=0,bottleModels;const el=host.current;setError('');setReady(false);
+ useEffect(()=>{if(!previewActive||!variant)return;let disposed=false,renderer,environment,raf,root,last=0,stampAt=0,bottleModels;const el=host.current;setError('');setReady(false);
  const release=()=>root?.traverse(o=>{o.geometry?.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){if(!m)continue;for(const v of Object.values(m))if(v?.isTexture)v.dispose();m.dispose();}});
  try{renderer=createRenderer({antialias:true,alpha:false,preserveDrawingBuffer:true});const gl=renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info'),software=/Basic Render|SwiftShader|llvmpipe|Software/i.test(debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):'');renderer.setPixelRatio(Math.min(devicePixelRatio,software?1:1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.25;el.appendChild(renderer.domElement);
  const scene=new THREE.Scene();scene.background=new THREE.Color('#859aa7');
@@ -72,7 +75,7 @@ export default function VisionCameraMonitor({stageIndex=2,active=true}){
  const ambient=new THREE.HemisphereLight(0xf0f7ff,0x738998,.4);scene.add(ambient);
  const lights=[0,120,240].map(angle=>{const a=THREE.MathUtils.degToRad(angle),light=new THREE.DirectionalLight(0xffffff,2);light.position.set(Math.sin(a)*2,3,Math.cos(a)*2);scene.add(light);return light;});
  const views=cameras.map(spec=>{const camera=new THREE.PerspectiveCamera(48,1,.025,30);camera.position.copy(cameraPosition(spec));if(spec.angle===null)camera.up.set(0,0,-1);camera.lookAt(inspectionTarget);return camera;});
- new GLTFLoader().load(`/models/factory-realistic/${code}.glb?revision=reference-2`,g=>{root=g.scene;if(disposed){release();return;}const asset=root.getObjectByName('Asset_'+code);if(!asset){setError('检测位模型缺失');release();return;}asset.position.set(0,0,0);
+ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(factoryModelUrl(code,variant),g=>{root=g.scene;if(disposed){release();return;}const asset=root.getObjectByName('Asset_'+code);if(!asset){setError('检测位模型缺失');release();return;}asset.position.set(0,0,0);
  // Inspection feeds show the bottle and conveyor, omitting the enclosure that surrounds the lens.
  root.traverse(o=>{if(o.isMesh)o.visible=/Bottle body|Bottle closure|Bottle contents|Continuous hygienic PU belt/i.test(o.name.replaceAll('_',' '));});scene.add(root);
  const products=[];root.traverse(o=>{if(o.name.startsWith('Product_'+code+'_'))products.push({o,x:o.position.x});});bottleModels=productionBottles(products.map(p=>({object:p.o,height:.34})),()=>{});setReady(true);
@@ -88,7 +91,7 @@ export default function VisionCameraMonitor({stageIndex=2,active=true}){
   }
   const feed={online:true,cameras:Array(4).fill('running'),light:70,rate:30};
  const w=el.clientWidth||720,h=el.clientHeight||440;if(!w||!h)return;if(renderer.domElement.width!==Math.round(w*renderer.getPixelRatio())||renderer.domElement.height!==Math.round(h*renderer.getPixelRatio()))renderer.setSize(w,h);renderer.setScissorTest(true);
- const illumination=(feed.light??70)/100;ambient.intensity=.12+illumination*.55;lights.forEach(light=>light.intensity=illumination*3.2);scene.environmentIntensity=.08+illumination*1.4;scene.background.setRGB(.09+illumination*.43,.12+illumination*.46,.15+illumination*.48);el.dataset.lightIntensity=String(illumination*100);
+ const illumination=(feed.light??70)/100;ambient.intensity=.12+illumination*.55;lights.forEach(light=>light.intensity=illumination*(variant==='daylight'?2.7:3.2));scene.environmentIntensity=.08+illumination*1.4;scene.background.setRGB(.09+illumination*.43,.12+illumination*.46,.15+illumination*.48);el.dataset.lightIntensity=String(illumination*100);
  const indices=[0,1,2,3];
   indices.forEach((index,slot)=>{
    const cw=w/2,ch=h/2,x=slot%2*cw,y=h-(Math.floor(slot/2)+1)*ch;
@@ -110,7 +113,7 @@ export default function VisionCameraMonitor({stageIndex=2,active=true}){
 
  }catch(e){setError('当前浏览器无法显示相机画面');}
  return()=>{disposed=true;cancelAnimationFrame(raf);bottleModels?.dispose();release();environment?.dispose();renderer?.dispose();renderer?.forceContextLoss();renderer?.domElement.remove();};
- },[stageIndex]);
+ },[stageIndex,variant,previewActive]);
 
  const shutterLayer=ref=><div className="vision-capture-layer" ref={ref} aria-hidden="true">{[0,1,2,3].map(i=><div className="vision-capture-slot" data-camera-index={i} key={i}><div className="vision-shutter-flash"/><div className="vision-capture-mark"><i/><span>已采集</span></div></div>)}</div>;
  return <section className="vision-monitor"><header><div><h3>四路联合检测</h3><p>{finished?'成品检测':'空瓶检测'} · 顶部及侧面 0° / 120° / 240°</p></div><div className="vision-monitor-controls"><time>{stamp}</time>{rehearsalActive&&canSwitch&&<button className="vision-sample-switch" type="button" aria-label="切换正常和异常瓶" aria-pressed={caseId==='defect'} title={caseId==='defect'?'当前异常瓶，点击切换正常瓶':'当前正常瓶，点击切换异常瓶'} disabled={switchBusy||!!manualFlow} onClick={()=>void toggleSample()}><span aria-hidden="true">◈</span></button>}</div></header>
