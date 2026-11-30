@@ -77,7 +77,7 @@ function SettingsSwitch({ label, hint, checked, onChange }) {
 function SettingsSlider({ label, hint, value, display, valueText, min, max, step, onChange }) {
   return <label className="ai-setting-row ai-setting-slider">
     <span className="ai-setting-copy"><strong>{label}</strong>{hint && <small>{hint}</small>}</span>
-    <input type="range" min={min} max={max} step={step} value={value} aria-valuetext={valueText || display} onChange={onChange} />
+    <input type="range" min={min} max={max} step={step} value={value} aria-label={label} aria-valuetext={valueText || display} onChange={onChange} />
     <output className="ai-setting-value">{display}</output>
   </label>;
 }
@@ -500,8 +500,8 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     noticeTimerRef.current = window.setTimeout(() => setNotice(''), 3200);
   };
 
-  // 朗读：与 LLM 自测台一致——整段一条 utterance；取消后稍等一下再开口，避免 Chrome 吞掉开头。
-  const cancelSpeech = () => {
+  // 朗读整段只用一条 utterance；打断原播报时留一点时间给浏览器清理队列。
+  const cancelSpeech = ({ retry = true } = {}) => {
     speechSeqRef.current += 1;
     window.clearTimeout(speechTimerRef.current);
     const synth = window.speechSynthesis;
@@ -509,7 +509,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     const busy = synth.speaking || synth.pending;
     try { synth.resume(); } catch {}
     try { synth.cancel(); } catch {}
-    if (busy) {
+    if (busy && retry) {
       speechTimerRef.current = window.setTimeout(() => {
         try { if (synth.speaking || synth.pending) synth.cancel(); } catch {}
       }, 90);
@@ -540,14 +540,14 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     return list[0] || null;
   };
 
-  const speakReply = (run, preferredVoice = activeVoice, restart = false) => {
+  const speakReply = (run, { preferredVoice = activeVoice, restart = false, manual = false } = {}) => {
     if (!speechSupported) { showNotice('当前浏览器不支持系统语音播报。'); return; }
     if (!restart && speech?.id === run.id) { toggleSpeechPause(); return; }
     const text = speechText(run.answer);
     if (!text) return;
     const synth = window.speechSynthesis;
     const wasSpeaking = Boolean(synth && (synth.speaking || synth.pending));
-    cancelSpeech();
+    cancelSpeech({ retry: false });
     const mySeq = speechSeqRef.current;
     setSpeech({ id: run.id, paused: false });
     const start = () => {
@@ -558,9 +558,17 @@ export default function DigitalAssistant({ route, alarmPulse }) {
       utterance.rate = Math.min(1.8, Math.max(0.6, Number(speechSettings.current.rate) || 1.1));
       utterance.pitch = 1.08;
       utterance.volume = Math.min(1, Math.max(0, Number(speechSettings.current.volume)));
-      utterance.onend = utterance.onerror = () => {
+      const finish = () => {
         if (mySeq !== speechSeqRef.current) return;
         setSpeech(null);
+      };
+      utterance.onend = finish;
+      utterance.onerror = (event) => {
+        if (mySeq !== speechSeqRef.current) return;
+        finish();
+        if (!['canceled', 'interrupted'].includes(event.error)) {
+          showNotice('当前设备没能播放这段语音。请换一个音色再试。');
+        }
       };
       try {
         if (synth.paused) synth.resume();
@@ -571,7 +579,9 @@ export default function DigitalAssistant({ route, alarmPulse }) {
         showNotice('系统语音播报没能启动。');
       }
     };
-    speechTimerRef.current = window.setTimeout(start, speechStartDelayMs);
+    // 用户点击且没有旧播报时直接启动，保留浏览器要求的用户手势。
+    if (manual && !wasSpeaking) start();
+    else speechTimerRef.current = window.setTimeout(start, speechStartDelayMs);
   };
 
   const persistRuns = (update) => {
@@ -1435,7 +1445,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     const label = current ? (speech.paused ? '继续播报' : '暂停播报') : '播报回复';
     const Icon = current ? (speech.paused ? Play : Pause) : Volume2;
     return <span className="ai-reply-speech">
-      <button type="button" className="ai-speech-button" aria-label={label} title={label} onClick={() => speakReply(run)}><Icon size={16} /></button>
+      <button type="button" className="ai-speech-button" aria-label={label} title={label} onClick={() => speakReply(run, { manual: true })}><Icon size={16} /></button>
       {current && <button type="button" className="ai-speech-button" aria-label="停止播报" title="停止播报" onClick={stopSpeech}><Square size={15} /></button>}
     </span>;
   };
@@ -1474,8 +1484,9 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     const rate = key === speechRateKey;
     (rate ? setSpeechRate : setSpeechVolume)(value);
     speechSettings.current[rate ? 'rate' : 'volume'] = value;
-    // 语速与音量在下一次播报生效（SpeechSynthesis 不支持运行中改参数）
     try { localStorage.setItem(key, String(value)); } catch {}
+    // 拖动时重排试听，从头用新参数读；聊天回复仍在下一次播报时应用。
+    if (previewSpeaking && !speech.paused) speakReply(voicePreview, { restart: true });
   };
   const changeOutputSpeed = (value) => {
     const next = Math.min(3, Math.max(.5, Number(value) || 1));
@@ -1487,7 +1498,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     setNotice('');
     setSpeechVoice(value);
     try { localStorage.setItem(speechVoiceKey, value); } catch {}
-    speakReply({ ...voicePreview, answer: '你好，这里是这个音色的试听。' }, value, true);
+    speakReply({ ...voicePreview, answer: '你好，这里是这个音色的试听。' }, { preferredVoice: value, restart: true, manual: true });
   };
   const showView = (next) => {
     if (view === 'settings' && next !== 'settings' && previewSpeaking) stopSpeech();
@@ -1634,27 +1645,27 @@ export default function DigitalAssistant({ route, alarmPulse }) {
             </>}
             {settingsSection === 'speech' && <>
               <header className="ai-settings-head"><div><h2>播报与音色</h2><p>音色由本机浏览器和系统提供，点一下音色就会用它读一句。</p></div></header>
+              <div className="ai-settings-card">
+                <SettingsSwitch label="自动播报回复" hint="回答生成后直接朗读" checked={autoSpeak} onChange={(event) => changeAutoSpeak(event.target.checked)} />
+                <SettingsSlider label="播报语速" hint="更改后会重播正在试听的语音；回复从下次播报起生效" min={0.6} max={1.8} step={0.05} value={speechRate} display={`${speechRate.toFixed(2)}×`} onChange={(event) => changeSpeechSetting(speechRateKey, event.target.valueAsNumber)} />
+                <SettingsSlider label="播报音量" min={0} max={1} step={0.05} value={speechVolume} display={`${Math.round(speechVolume * 100)}%`} onChange={(event) => changeSpeechSetting(speechVolumeKey, event.target.valueAsNumber)} />
+                <div className="ai-settings-actions">
+                  <button type="button" className="ai-settings-ghost" onClick={() => { setNotice(''); if (previewSpeaking && !speech.paused) stopSpeech(); else speakReply(voicePreview, { restart: true, manual: true }); }}>
+                    {previewSpeaking && !speech.paused ? <><Square size={15} aria-hidden="true" />停止试听</> : <><Play size={15} aria-hidden="true" />试听当前音色</>}
+                  </button>
+                </div>
+                {notice && <p className="ai-settings-note is-error" role="status">{notice}</p>}
+              </div>
               <div className="ai-settings-block">
                 <header><strong>播报音色</strong><span>{speechVoices.length ? `${speechVoices.length} 个可选` : '浏览器未提供'}</span></header>
                 <ul className="ai-voice-list" role="radiogroup" aria-label="播报音色">
                   <li><button type="button" role="radio" aria-checked={activeVoice === ''} onClick={() => changeSpeechVoice('')}><span className="ai-voice-name">自动选择</span>{activeVoice === '' && <Check size={16} aria-hidden="true" />}</button></li>
                   {speechVoices.map((voice) => { const id = voiceId(voice); return <li key={id}><button type="button" role="radio" aria-checked={activeVoice === id} onClick={() => changeSpeechVoice(id)}><span className="ai-voice-name">{voiceLabel(voice)}</span>{activeVoice === id && <Check size={16} aria-hidden="true" />}</button></li>; })}
                 </ul>
-                <div className="ai-settings-actions">
-                  <button type="button" className="ai-settings-ghost" onClick={() => { setNotice(''); if (previewSpeaking && !speech.paused) stopSpeech(); else speakReply(voicePreview); }}>
-                    {previewSpeaking && !speech.paused ? <><Square size={15} aria-hidden="true" />停止试听</> : <><Play size={15} aria-hidden="true" />试听当前音色</>}
-                  </button>
-                </div>
                 {!speechSupported && <p className="ai-settings-note is-warning" role="status">当前浏览器不支持语音播报。</p>}
                 {speechSupported && !speechVoices.length && <p className="ai-settings-note is-warning" role="status">浏览器没有提供可选音色，将使用系统默认音色；如果仍然没有声音，请检查本机语音服务。</p>}
                 {chineseVoiceMissing && <p className="ai-settings-note is-warning" role="status">浏览器没有提供中文音色，下面列出的是其他语言音色。</p>}
                 {speechSupported && autoVoiceLabel && activeVoice === '' && <p className="ai-settings-note">自动选择当前使用：<strong>{autoVoiceLabel}</strong></p>}
-                {notice && <p className="ai-settings-note is-error" role="status">{notice}</p>}
-              </div>
-              <div className="ai-settings-card">
-                <SettingsSwitch label="自动播报回复" hint="回答生成后直接朗读" checked={autoSpeak} onChange={(event) => changeAutoSpeak(event.target.checked)} />
-                <SettingsSlider label="播报语速" hint="慢一点更容易听清" min={0.6} max={1.8} step={0.05} value={speechRate} display={`${speechRate.toFixed(2)}×`} onChange={(event) => changeSpeechSetting(speechRateKey, event.target.valueAsNumber)} />
-                <SettingsSlider label="播报音量" min={0} max={1} step={0.05} value={speechVolume} display={`${Math.round(speechVolume * 100)}%`} onChange={(event) => changeSpeechSetting(speechVolumeKey, event.target.valueAsNumber)} />
               </div>
             </>}
             {settingsSection === 'output' && <>
