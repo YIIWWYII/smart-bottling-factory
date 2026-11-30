@@ -105,3 +105,12 @@
 .recognition-card{
   position:fixed!important;transform:translateY(-50%);z-index:80;
 }
+/* 单个机位时不要铺满整页 */
+.actual-camera-cell{max-width:min(100%,720px)}
+.actual-camera-grid.single{gap:12px}
+/* 瓶型识别机位保持紧凑尺寸，和昨晚一致 */
+.actual-camera-grid.single .actual-camera-cell{max-width:min(100%,380px)}
+.actual-camera-grid.single .actual-camera{max-width:380px}
+
+/* 助手面板打开时，识别结果卡片让位，避免盖在对话上 */
+body:has(.digital-assistant.is-open) .recognition-card{display:none}

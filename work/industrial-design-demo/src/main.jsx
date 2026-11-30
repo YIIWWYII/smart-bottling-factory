@@ -44,8 +44,8 @@ function PlatformAddressButton({colorMode}){
   const [address,setAddress]=useState(location.origin);
   const [message,setMessage]=useState('');
   const input=useRef(null);
+  const addressScore=item=>(/wlan|wi-?fi|无线/i.test(item.name)?3:/以太网|ethernet/i.test(item.name)?2:0)+(/^https?:\/\/192\.168\./.test(item.origin)?2:0);
   useEffect(()=>{
-    if(!open)return;
     const controller=new AbortController();
     fetch('/api/platform/addresses',{signal:controller.signal}).then(response=>{
       if(!response.ok)throw Error();
@@ -53,7 +53,7 @@ function PlatformAddressButton({colorMode}){
     }).then(items=>{
       if(controller.signal.aborted)return;
       setAddresses(items);
-      setAddress(value=>value===location.origin?(items.find(item=>!virtualAdapter.test(item.name))?.origin||value):value);
+      setAddress(value=>value===location.origin?(items.filter(item=>!virtualAdapter.test(item.name)).sort((a,b)=>addressScore(b)-addressScore(a))[0]?.origin||value):value);
     }).catch(()=>{if(!controller.signal.aborted)setAddresses([]);});
     return()=>controller.abort();
   },[open]);
@@ -77,10 +77,11 @@ function PlatformAddressButton({colorMode}){
       setMessage(document.execCommand('copy')?'地址已复制。':'地址已选中，请手动复制。');
     }
   };
-  const lan=addresses?.filter(item=>!virtualAdapter.test(item.name))??[];
+  const lan=(addresses?.filter(item=>!virtualAdapter.test(item.name))??[]).slice().sort((a,b)=>addressScore(b)-addressScore(a));
+  const primary=lan[0];
   const other=addresses?.filter(item=>virtualAdapter.test(item.name))??[];
   const select=origin=>{setAddress(origin);setMessage('');};
-  return <><button type="button" className="platform-address-button" aria-label="平台地址" title="平台地址" onClick={()=>{setAddresses(null);setAddress(location.origin);setMessage('');setOpen(true);}}><Network size={17}/><span>平台地址</span></button>
+  return <><button type="button" className="platform-address-button" aria-label="平台地址" title="平台地址" onClick={()=>{setAddress(primary?.origin||location.origin);setMessage('');setOpen(true);}}><Network size={17}/><span>平台地址</span>{primary&&<code className="platform-address-inline">{primary.origin.replace(/^https?:\/\//,'')}</code>}</button>
     {open&&<Modal title="平台地址" className={`platform-address-modal address-${colorMode}`} onClose={()=>setOpen(false)}>
       <section className="platform-lan-panel" aria-label="现场连接">
         <strong>现场连接</strong>

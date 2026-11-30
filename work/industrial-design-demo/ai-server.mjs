@@ -54,7 +54,7 @@ export function aiPlugin(env){
  server.middlewares.use((req,res,next)=>ops.withRequest(req,async()=>{
  if(!req.url?.startsWith('/api/ai/')&&!req.url?.startsWith('/api/ops/'))return next();
  const reply=(status,data)=>{res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(JSON.stringify(data));};
- if(req.headers.origin&&req.headers.origin!==`http://${req.headers.host}`)return reply(403,{error:'仅允许当前本机页面访问。'});
+ if(req.headers.origin&&req.headers.origin!==`${req.socket.encrypted?'https':'http'}://${req.headers.host||req.headers[':authority']}`)return reply(403,{error:'仅允许当前本机页面访问。'});
  try{
  let body={};if(req.method==='POST'){if(!req.headers['content-type']?.includes('application/json'))fail('需要 JSON 请求。',415);let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>((req.url?.split('?')[0]==='/api/ops/assets'||req.url?.startsWith('/api/ai/integrations/'))?34000000:4000000))fail('文件或上下文过大。',413);}try{body=JSON.parse(raw||'{}');}catch{fail('JSON 格式不正确。');}}
  if(req.url==='/api/ai/alarm-analyses'&&req.method==='GET'){const context=await ops.route({headers:req.headers,url:'/api/ops/context',method:'GET'},res,{});const c=await read();return reply(200,{enabled:!!(c.integrations?.coze?.enabled&&c.integrations.coze.botId),records:alarmNotifications.list(context.dataMode).slice(0,30).map(row=>({...row,key:row.id,event:{...row.alarm,dataMode:row.mode},eventEnded:!!row.resolvedAt,status:({pending:'queued',analyzing:'running',failed:'incomplete'})[row.status]||row.status,answer:row.answer||row.error||''}))});}

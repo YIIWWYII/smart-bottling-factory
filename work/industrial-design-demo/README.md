@@ -13,6 +13,8 @@ npm run dev -- --port 5174
 
 浏览器打开 `http://127.0.0.1:5174/`。首次部署需在平台配置模型、Coze Studio、视觉服务及真实设备；仓库不包含本机数据库、登录密钥、模型权重或已经部署的 Coze 容器。`start-integration-services.ps1` 和 `start-chat-model.ps1` 使用脚本目录下的相对路径，也可显式传入迁移资源路径。默认集成脚本只启动固定结果视觉示例；模型、知识库和 Coze 须按部署说明单独提供并显式启动。
 
+同一局域网访问可用 `npm run dev:lan -- --port 5174 --strictPort`。需要在远端浏览器调用摄像头或麦克风时，可用 `npm run dev:https` 启动 HTTPS 开发服务，客户端需要信任该开发证书。
+
 `npm run build` 检查并生成前端资源；仅用静态托管或 `vite preview` 不能替代 Node.js 业务服务。
 
 ## 助手语音

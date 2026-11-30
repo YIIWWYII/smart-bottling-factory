@@ -22,7 +22,7 @@ export function renderingPlugin(){
     const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
     if(req.method==='GET')return send(200,{mode:readRenderingMode(root),local});
     if(!local)return send(403,{error:'请在运行平台服务的电脑上修改渲染设置。'});
-    if(req.headers.origin&&req.headers.origin!==`http://${req.headers.host}`)return send(403,{error:'不允许跨站请求'});
+    if(req.headers.origin&&req.headers.origin!==`${req.socket.encrypted?'https':'http'}://${req.headers.host||req.headers[':authority']}`)return send(403,{error:'不允许跨站请求'});
     if(req.method!=='POST')return send(405,{error:'Method not allowed'});
     let body='';for await(const chunk of req){body+=chunk;if(body.length>2048)return send(413,{error:'请求过大'});}
     const input=JSON.parse(body||'{}');
@@ -37,7 +37,7 @@ export function renderingPlugin(){
      if(!browser)return send(400,{error:'未找到 Chrome 或 Edge'});
      const mode=readRenderingMode(root),base=fs.existsSync('F:/BottleAI')?'F:/BottleAI/browser':path.join(process.env.LOCALAPPDATA,'Bottleworks/browser');
      const profile=path.join(base,mode);fs.mkdirSync(profile,{recursive:true});
-     const url=`http://127.0.0.1:${server.config.server.port||5174}/?rendering=${mode}#display`;
+     const url=`${req.socket.encrypted?'https':'http'}://127.0.0.1:${server.config.server.port||5174}/?rendering=${mode}#display`;
      await new Promise((resolve,reject)=>{const child=spawn(browser,browserArgs(mode,profile,url),{detached:true,stdio:'ignore',windowsHide:false});child.once('error',reject);child.once('spawn',()=>{child.unref();resolve();});});
      return send(200,{mode});
     }

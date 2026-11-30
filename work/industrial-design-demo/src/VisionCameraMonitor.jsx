@@ -1,4 +1,5 @@
 import {animate} from 'animejs';
+import {requestId} from './requestId.js';
 import {createRenderer,renderingProfile,factoryModelUrl,factorySceneVariant} from './renderingPolicy';
 import {inspectionCaptureTime} from './materialFlow';
 import {productionBottles} from './productionBottle';
@@ -44,7 +45,7 @@ export default function VisionCameraMonitor({stageIndex=2,active=true}){
    }else{
     if(viewMode!=='actual')throw Error('请先在高级设置启用离线素材，再使用模拟检测。');
     const images=captureCameraFrames(previewHost.current,cameras);cameras.forEach((_,i)=>flash(i,'camera'));
-    const result=await api('/api/ai/integrations/inspect',{requestId:crypto.randomUUID(),bottleId:'CAM-'+Date.now(),batchId:twin.activeTask?.id||'单次相机采集',stageIndex,images});setActualResult(result);setCaptureMessage(result.error||'本次检测完成，实时预览继续。');
+    const result=await api('/api/ai/integrations/inspect',{requestId:requestId(),bottleId:'CAM-'+Date.now(),batchId:twin.activeTask?.id||'单次相机采集',stageIndex,images});setActualResult(result);setCaptureMessage(result.error||'本次检测完成，实时预览继续。');
    }
   }catch(e){setCaptureMessage(e.message);}finally{setCaptureBusy(false);}
  };

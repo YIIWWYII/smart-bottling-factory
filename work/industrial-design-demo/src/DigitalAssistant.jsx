@@ -14,7 +14,7 @@ import { petActions, petDisplayDefaults, petLevel, petReward, petSizeRange, petS
 import {
   ArrowLeft, ArrowUp, Bell, Bot, Check, ChevronDown, ChevronRight, ChevronUp, Clock3, ListChecks, MessageSquare,
   Coins, Mic, MousePointer2, MoveDiagonal, PanelLeft, Pause, Play, Plus, RotateCcw, Settings2, ShoppingBag, Sparkles, Square,
-  SquarePen, Trash2, Type, Volume2, Wrench, X,
+  Repeat, SquarePen, Trash2, Type, Volume2, Wrench, X,
 } from 'lucide-react';
 import {
   assistantQuestionsKey, assistantRunsKey, assistantScenarioOptions, assistantScenarioTemplate, assistantWorkflowStages, createAssistantWorkflowRun,
@@ -384,6 +384,8 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     return interfaceScaleRange.default;
   });
   const [alarmSnapshot, setAlarmSnapshot] = useState(null);
+  const [changeoverRecords, setChangeoverRecords] = useState(null);
+  const [changeoverError, setChangeoverError] = useState('');
   const mountedAtRef = useRef(Date.now());
   const openedAlarmRef = useRef(new Set());
   const [selectedAlarmId, setSelectedAlarmId] = useState(null);
@@ -1215,11 +1217,19 @@ export default function DigitalAssistant({ route, alarmPulse }) {
   const applyTrajectorySwitch = async (runId, projectName) => {
     try {
       let expected = null;
-      try { const files = await api('/api/ops/mg400/files'); expected = files?.files?.find((item) => item.key === 'trajectories')?.content || null; } catch {}
+      let from = '未标注品类';
+      try {
+        const files = await api('/api/ops/mg400/files');
+        expected = files?.files?.find((item) => item.key === 'trajectories')?.content || null;
+        const current = files?.config?.project || '';
+        if (/yibao/i.test(current)) from = '怡宝';
+        else if (/kkkl/i.test(current)) from = '可口可乐';
+      } catch {}
       const result = await api('/api/ops/mg400/trajectory', expected ? {projectName, expected} : {projectName});
       const applied = result?.config?.project || projectName;
       updateRun(runId, (run) => ({...run, answer: (run.answer || '') + '\n\n执行结果：已切换轨迹工程 ' + applied + '。'}));
       api('/api/ops/ai-log', {detail: '换轨迹执行：桃汁吸瓶 → 已切换 ' + applied}).catch(() => {});
+      api('/api/ops/changeover-log', {from, to: '怡宝', project: applied, result: '成功'}).catch(() => {});
     } catch (error) {
       updateRun(runId, (run) => ({...run, answer: (run.answer || '') + '\n\n执行结果：切换失败（' + error.message + '）。'}));
     }
@@ -1319,6 +1329,14 @@ export default function DigitalAssistant({ route, alarmPulse }) {
   const alarmRecords = alarmSnapshot?.mode === dataMode ? alarmSnapshot?.rows : undefined;
   const selectedAlarm = alarmRecords?.find((record) => record.id === selectedAlarmId);
   const viewingAlarms = view === 'alarms' || view === 'alarm-report';
+  useEffect(() => {
+    if (view !== 'changeovers') return undefined;
+    let active = true;
+    setChangeoverRecords(null);
+    setChangeoverError('');
+    api('/api/ops/changeover-records').then((data) => { if (active) setChangeoverRecords(Array.isArray(data?.items) ? data.items : []); }).catch((error) => { if (active) setChangeoverError(error.message || '读取失败，请重新打开换品记录。'); });
+    return () => { active = false; };
+  }, [view]);
   const nearbyRun = runs.find((run) => run.id === nearbyId);
   const statusLabel = (run) => run.status === 'waiting' ? '等待确认' : run.status === 'confirmed' ? '已确认' : run.status === 'cancelled' ? '已取消' : run.status === 'stopped' ? '已停止' : '已完成';
   const changeAutoSpeak = (checked) => {
@@ -1585,7 +1603,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
               if (narrow) setSidebarOverlay(!sidebarOverlay);
               else { setSidebarCollapsed(!sidebarCollapsed); setSidebarOverlay(false); }
             }}><PanelLeft size={19} /></button>
-            <strong className="ai-window-title" title={view === 'chat' ? chatTitle : undefined}>{view === 'chat' ? chatTitle : { alarms: '告警记录', 'alarm-report': '告警分析报告', 'vision-report': '视觉检测报告', settings: '助手设置', pet: '机器人养成', 'pet-shop': 'Token 商城' }[view]}</strong>
+            <strong className="ai-window-title" title={view === 'chat' ? chatTitle : undefined}>{view === 'chat' ? chatTitle : { alarms: '告警记录', 'alarm-report': '告警分析报告', 'vision-report': '视觉检测报告', changeovers: '换品记录', settings: '助手设置', pet: '机器人养成', 'pet-shop': 'Token 商城' }[view]}</strong>
             <button type="button" className="ai-robot-settings" aria-label="机器人设置" title="机器人设置" onClick={() => showView(view === 'settings' ? 'chat' : 'settings')}><AssistantRobot {...petRobot} state={robotState} motion={!(view === 'pet' || (emptyChat && view === 'chat' && conversationView === 'chat'))} /></button>
           </>}
           {compact && <button className="ai-expand" onClick={() => setCompact(false)} aria-label="展开完整对话">展开</button>}
@@ -1605,6 +1623,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
           <div className="ai-sidebar-sections" role="group" aria-label="记录分类">
             <button type="button" aria-pressed={view === 'chat'} onClick={() => showView('chat')}>对话记录</button>
             <button type="button" aria-pressed={viewingAlarms} onClick={() => showView('alarms')}><Bell size={15} />告警记录</button>
+            <button type="button" aria-pressed={view === 'changeovers'} onClick={() => showView('changeovers')}><Repeat size={15} />换品记录</button>
             <button type="button" aria-pressed={view === 'pet'} onClick={() => showView('pet')}><Sparkles size={15} />养成</button>
             <button type="button" aria-pressed={view === 'pet-shop'} onClick={() => showView('pet-shop')}><ShoppingBag size={15} />商城</button>
           </div>
@@ -1624,6 +1643,18 @@ export default function DigitalAssistant({ route, alarmPulse }) {
           <button type="button" aria-pressed={conversationView === 'chat'} onClick={() => setConversationView('chat')}>对话</button>
           <button type="button" aria-pressed={conversationView === 'trace'} onClick={() => setConversationView('trace')}>轨迹</button>
         </nav>}
+        {view === 'changeovers' && <section className="ai-changeover-page" aria-label="换品记录">
+  <div className="ai-alarm-page-heading"><h2>换品记录</h2>{changeoverRecords && <span>{changeoverRecords.length} 条</span>}</div>
+  {changeoverError ? <p role="alert">{changeoverError}</p>
+    : !changeoverRecords ? <p role="status">正在读取换品记录…</p>
+    : !changeoverRecords.length ? <p>暂无换品记录。完成一次换品确认后会留在这里。</p>
+    : <ul className="ai-changeover-list">{changeoverRecords.map((item) => <li key={item.id} className="ai-changeover-item" data-result={item.result}>
+      <div className="ai-changeover-time">{new Date(item.time).toLocaleString('zh-CN', {hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'})}</div>
+      <div className="ai-changeover-main"><strong>{item.from || '未知'} → {item.to}</strong>{item.project && <code>{item.project}</code>}</div>
+      <div className="ai-changeover-meta"><span>{item.actor}</span><em data-result={item.result}>{item.result}</em></div>
+    </li>)}</ul>}
+</section>}
+
         {view === 'pet' || view === 'pet-shop' ? <AssistantPetPanel view={view} pet={pet} preview={<AssistantRobot {...petRobot} follow={robotFollow} state={alarmed ? 'alarm' : 'idle'} gesture={petGesture} size={112} />} onAction={playPetAction} dispatch={dispatchPet} showView={showView} /> : view === 'settings' ? <section className="ai-assistant-settings" aria-label="助手设置">
           <div className="ai-settings-backbar"><button type="button" className="ai-settings-back" onClick={() => showView('chat')}><ArrowLeft size={16} />返回对话</button></div>
           <nav className="ai-settings-tabs" aria-label="设置分类">

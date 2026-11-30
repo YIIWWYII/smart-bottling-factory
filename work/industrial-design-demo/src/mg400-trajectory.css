@@ -1,0 +1,43 @@
+/* 轨迹工程管理弹窗样式（单独文件，避免与 mg400.css 的历史嵌套问题互相影响） */
+dialog.modal.mg400-settings-modal{
+  width:min(800px,94vw);max-height:88vh;overflow:auto;padding:22px 24px 20px;
+  background:#f4f8fc;color:#1e3a52;border:1px solid #d6e3ee;border-radius:18px;
+  box-shadow:0 30px 80px rgba(12,34,54,.34);
+}
+dialog.modal.mg400-settings-modal .modal-top h2{color:#123c5a;font-size:20px}
+dialog.modal.mg400-settings-modal .modal-top .eyebrow{color:#5b7c95}
+dialog.modal.mg400-settings-modal::backdrop{background:rgba(10,28,45,.42)}
+.mg400-settings-sheet{
+  margin-top:14px;padding:18px 20px;border:1px solid #dbe7f2;border-radius:14px;
+  background:#fff;box-shadow:0 10px 26px rgba(20,58,90,.08);
+}
+.mg400-settings-sheet .mg400-settings-content{background:transparent;border:0;padding:0;box-shadow:none}
+.mg400-trajectory-head{display:flex;justify-content:space-between;gap:18px;align-items:flex-start;padding-bottom:14px;border-bottom:1px solid #e4eef7}
+.mg400-trajectory-head h4{margin:0 0 6px;font-size:17px;color:#123c5a}
+.mg400-trajectory-head p{margin:0;max-width:64ch;font-size:12.5px;line-height:1.7;color:#5f7b92}
+.mg400-trajectory-state{flex:none;padding:5px 11px;border-radius:999px;font-size:12px;border:1px solid #f0d6bd;background:#fdeee2;color:#a15a1c;white-space:nowrap}
+.mg400-trajectory-state[data-ready='yes']{background:#e7f6ee;color:#1c7a54;border-color:#c6e8d6}
+.mg400-trajectory-form{display:grid;gap:14px;margin:16px 0 22px;padding:16px;border:1px solid #e2ecf5;border-radius:13px;background:#f9fcff}
+.mg400-upload-large{display:grid!important;gap:3px;padding:15px!important;border:1px dashed #b7d3ea!important;border-radius:12px!important;background:#fff!important;cursor:pointer}
+.mg400-upload-title{font-size:14px;font-weight:650;color:#1b4968}
+.mg400-upload-hint{font-size:12px;color:#6d879d}
+.mg400-field-hint{display:block;margin:2px 0 5px;font-size:11.5px;color:#7b93a6;font-weight:400}
+.mg400-preserve{display:flex;gap:9px;align-items:flex-start;font-size:13px;color:#27485f;line-height:1.45}
+.mg400-preserve small{display:block;margin-top:2px;font-size:11.5px;color:#7b93a6}
+.mg400-hint{margin:0;font-size:12px;line-height:1.6;color:#66808f}
+.mg400-trajectory-submit{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.mg400-trajectory-submit span{font-size:12px;color:#7b93a6}
+.mg400-preset-head{display:flex;align-items:baseline;gap:10px;margin:4px 0 10px}
+.mg400-preset-head h4{margin:0;font-size:15px;color:#123c5a}
+.mg400-preset-head span{font-size:12px;color:#7b93a6}
+.mg400-preset-list li{background:#fff!important;border:1px solid #e2ecf5!important;border-radius:12px!important;padding:14px 16px!important}
+.mg400-current-preset{margin-left:8px;padding:2px 9px;border-radius:999px;font-size:11.5px;background:#e6f3fd;color:#1c6ba8;border:1px solid #c9e2f7}
+dialog.modal.mg400-settings-modal{background:#f4f8fc!important;backdrop-filter:none}
+dialog.modal.mg400-settings-modal .modal-top{padding-bottom:12px;border-bottom:1px solid #dbe7f2}
+.mg400-preset-list{list-style:none;margin:10px 0 0!important;padding:0!important}
+.mg400-preset-list>li{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.mg400-preset-actions button{border-radius:9px}
+dialog.modal.mg400-settings-modal .modal-top{position:sticky;top:0;z-index:3;background:#f4f8fc;margin:-22px -24px 0;padding:18px 24px 14px;border-radius:18px 18px 0 0}
+.mg400-readonly-input{background:#eef3f8!important;color:#3c5a72!important;cursor:not-allowed}
+/* 顶栏平台地址：直接露出局域网地址 */
+.platform-address-inline{margin-left:7px;padding:2px 7px;border-radius:7px;background:rgba(255,255,255,.6);color:#255878;font-size:11.5px;font-weight:650;letter-spacing:.2px;font-variant-numeric:tabular-nums}

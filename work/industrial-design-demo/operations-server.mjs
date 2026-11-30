@@ -416,6 +416,10 @@ const defaults=[
    db.updated=Date.now();log({name:body.deviceId},'真实设备采样',stages[i].name,'成功',{category:'telemetry',stageIndex:i,after:{...db.telemetry[i]}});recordSources();return {ok:true};
   }
   if(p==='/api/ops/logs'&&!write){url.searchParams.set('mode',db.dataMode);return storage.logs(url.searchParams);}
+  if(p==='/api/ops/changeover-records'&&!write){
+    const params=new URLSearchParams({category:'changeover',limit:'60'});
+    return storage.logs(params).then((result)=>({items:(result?.items||[]).map(item=>({id:item.id,time:item.time,actor:item.actor,detail:item.detail,result:item.result,from:item.after?.from,to:item.after?.to,project:item.after?.project}))}));
+  }
   if(p==='/api/ops/tasks'&&!write){const view=url.searchParams.get('view');return {items:db.tasks.filter(taskVisible).filter(t=>view==='deleted'?!!t.deletedAt:view==='archived'?!!t.archivedAt&&!t.deletedAt:!t.deletedAt&&!t.archivedAt)};}
   if(p==='/api/ops/state'&&!write)return snapshot();
   if(p.startsWith('/api/ops/standard/')){const action=p.split('/').pop();if(!write&&action!=='list')fail('需要 POST 请求。',405);if(['extract','audit'].includes(action))fail('请通过 AI 提取接口提交。',403);return standard(user).route(action,body);}
@@ -518,6 +522,15 @@ const defaults=[
     if(stage!==undefined&&!(Number.isInteger(stage)&&stage>=0&&stage<stages.length))fail('工位序号无效。');
     log(user,'助手问答',detail,'成功',{category:'ai',source:'assistant-demo',...(stage!==undefined?{stageIndex:stage}:{})});
     return {ok:true};
+  }
+  if(p==='/api/ops/changeover-log'&&write){
+    requireRole(user,['admin','engineer','operator']);
+    const from=String(body.from||'').slice(0,40),to=String(body.to||'').slice(0,40),project=String(body.project||'').slice(0,80);
+    const result=body.result==='失败'?'失败':'成功';
+    if(!to)fail('缺少换品目标品类。');
+    const detail=(from?from+' → ':'')+to+(project?' · '+project:'')+(body.note?' · '+String(body.note).slice(0,80):'');
+    const event=log(user,'换品',detail,result,{category:'changeover',stageIndex:0,operationLabel:'换品：'+(from||'未知')+'→'+to,after:{from,to,project,result}});
+    return {ok:true,id:event.id};
   }
   if(p==='/api/ops/events'&&write){
    const labels={page:'打开页面',view:'切换视图',station:'切换工位',theme:'切换主题',export:'导出任务',read:'查看任务'};

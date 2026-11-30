@@ -1,5 +1,6 @@
 import MG400ModelMapping from './MG400ModelMapping.jsx';
 import MG400ConfigFiles from './MG400ConfigFiles.jsx';
+import './mg400-trajectory.css';
 import MG400StatusCard from './MG400StatusCard.jsx';
 import {bindBlenderMG400} from './mg400Blender.js';
 import {createLoadingTable} from './loadingZone';
@@ -76,15 +77,18 @@ export default function MG400Panel({asset=null,onStatus,showVisual=true,stationM
    setMessage(`已切换为 ${pending.product} 的轨迹工程 ${targetPreset.projectName}，语音已播报。`);
    speakAlert(`已切换为${pending.product}的轨迹工程`);
    await logAi(`换品执行：已切换轨迹工程 ${targetPreset.projectName}（模拟）`);
+   api('/api/ops/changeover-log',{from:pending.currentProduct,to:pending.product,project:targetPreset.projectName,result:'成功'}).catch(()=>{});
   }catch(error){
    setMessage('换品未完成：'+error.message);
    await logAi('换品执行失败：'+error.message);
+   api('/api/ops/changeover-log',{from:pending.currentProduct,to:pending.product,project:pending.projectName,result:'失败',note:error.message}).catch(()=>{});
   }
  };
  const cancelChangeover=async()=>{
   const pending=changeover;setChangeover(null);
   setMessage('已取消换品，保持当前轨迹。');
   await logAi(`换品取消：识别到 ${pending?.product||'未记录'}，保留当前轨迹`);
+  api('/api/ops/changeover-log',{from:pending?.currentProduct,to:pending?.product||'未记录',project:pending?.projectName,result:'失败',note:'人工取消，保留当前轨迹'}).catch(()=>{});
  };
  const recognizeToggle=useRef(false);
   useEffect(()=>{
@@ -222,7 +226,9 @@ export default function MG400Panel({asset=null,onStatus,showVisual=true,stationM
    </div>
   </div></section>
   {error&&<p role="alert">{error}</p>}{!error&&status?.error&&<p role="alert">{status.error}</p>}{message&&<p role="status">{message}</p>}{changeover&&<Modal className="mg400-changeover-modal" eyebrow="瓶型识别结果" title="确认换品" onClose={cancelChangeover}><div className="mg400-changeover-sheet"><dl className="robot-recognition-facts"><div><dt>识别品类</dt><dd>{changeover.product} · 置信度 {Number(changeover.confidence||0).toFixed(2)}</dd></div><div><dt>当前轨迹</dt><dd>{changeover.currentProduct}</dd></div></dl><p>识别结果与当前轨迹不一致，需要切换到 <strong>{changeover.projectName}</strong> 后再继续生产。确认后才执行切换。</p><div className="robot-recognition-confirm"><button type="button" onClick={cancelChangeover}>保持现状</button><button type="button" className="mg400-command-primary" onClick={confirmChangeover}>确认换品</button></div></div></Modal>}{stationSettings&&<Modal className="mg400-settings-modal" title={stationSettings==='trajectory'?'轨迹工程':'通信与协议'} onClose={()=>setStationSettings(null)}>
-   <div className="mg400-panel mg400-settings-content"><MG400ConfigFiles key={stationSettings} scope={stationSettings==='trajectory'?'trajectory':'connection'} canConfigure={canConfigure} connected={status?.connected} robotStatus={status} onSaved={onConfigSaved}/></div>
+   <div className="mg400-settings-sheet">
+    <div className="mg400-panel mg400-settings-content"><MG400ConfigFiles key={stationSettings} scope={stationSettings==='trajectory'?'trajectory':'connection'} canConfigure={canConfigure} connected={status?.connected} robotStatus={status} onSaved={onConfigSaved}/></div>
+   </div>
   </Modal>}{confirmation}
  </section>;
  return <section className="mg400-panel"><header><div><h3>{asset?.name||'MG400 机械臂'}</h3><span>预处理入口 · {simulated?'平台模拟数据':'TCP 实机接入'}</span></div><strong className={simulated||status?.online?'online':''}>{display?.phase||'读取状态'}</strong></header>

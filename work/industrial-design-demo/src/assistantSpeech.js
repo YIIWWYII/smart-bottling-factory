@@ -53,3 +53,23 @@ export function speakWithAssistantVoice(text, { delay = 1000 } = {}) {
   }, delay);
   return true;
 }
+
+// 浏览器在首次用户手势前可能丢弃 speak()，用一次静音语句解锁语音引擎。
+let primed = false;
+export function primeSpeech() {
+  if (primed || typeof window === 'undefined') return;
+  const synth = window.speechSynthesis;
+  if (!synth) return;
+  primed = true;
+  try {
+    const warm = new SpeechSynthesisUtterance(' ');
+    warm.volume = 0;
+    warm.rate = 2;
+    synth.speak(warm);
+  } catch {}
+}
+if (typeof window !== 'undefined') {
+  const unlock = () => { primeSpeech(); window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); };
+  window.addEventListener('pointerdown', unlock, { passive: true });
+  window.addEventListener('keydown', unlock);
+}
