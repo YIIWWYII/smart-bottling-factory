@@ -118,19 +118,14 @@
     "defaultProject": "",
     "presets": [
       {
-        "name": "blockly_2026yibao",
-        "projectName": "blockly_2026yibao",
-        "packagePath": "mg400-projects/blockly_2026yibao"
+        "name": "可口可乐",
+        "projectName": "blockly_kkkl1201",
+        "packagePath": "mg400-projects/blockly_kkkl1201"
       },
       {
-        "name": "blockly_kkkl",
-        "projectName": "blockly_kkkl",
-        "packagePath": "mg400-projects/blockly_kkkl"
-      },
-      {
-        "name": "kkkk1123",
-        "projectName": "kkkk1123",
-        "packagePath": "mg400-projects/kkkk1123"
+        "name": "怡宝",
+        "projectName": "blockly_yibao01",
+        "packagePath": "mg400-projects/blockly_yibao01"
       }
     ]
   },
