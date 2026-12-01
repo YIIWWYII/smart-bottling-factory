@@ -42,7 +42,7 @@ test('blank field-site address and ports allow platform startup but cannot conne
 });
 test('controller trajectory presets reference complete packaged projects',()=>{
  const presets=createMG400ConfigStore().read().values.trajectories.controller.presets;
- assert.deepEqual(presets.map(item=>item.projectName),['blockly_2026yibao','blockly_kkkl','kkkk1123']);
+ assert.deepEqual(presets.map(item=>item.projectName),['blockly_kkkl1201','blockly_yibao01']);
  for(const preset of presets){
   const root=new URL('./config/'+preset.packagePath+'/',import.meta.url),manifest=JSON.parse(fs.readFileSync(new URL('prj.json',root),'utf8'));
   for(const file of [...manifest.cpus,manifest.global,manifest.teach_point])assert.ok(fs.existsSync(new URL(file,root)),`${preset.projectName}/${file}`);
@@ -62,22 +62,22 @@ test('trajectory config can be replaced while powered on and enabled only with f
 test('preset selection changes only next project without connecting or changing trajectories',()=>{
  const original=createMG400ConfigStore().read().values.trajectories;
  const before=structuredClone(original);
- const selected=selectTrajectoryPreset(original,'blockly_kkkl',{connected:false});
- assert.deepEqual(selected,{...original,controller:{...original.controller,defaultProject:'blockly_kkkl'}});
+ const selected=selectTrajectoryPreset(original,'blockly_kkkl1201',{connected:false});
+ assert.deepEqual(selected,{...original,controller:{...original.controller,defaultProject:'blockly_kkkl1201'}});
  assert.deepEqual(original,before);
  assert.throws(()=>selectTrajectoryPreset(original,'unregistered',{connected:false}),/已登记/);
- assert.throws(()=>selectTrajectoryPreset(original,'blockly_kkkl',{connected:false},1),/待确认/);
+ assert.throws(()=>selectTrajectoryPreset(original,'blockly_kkkl1201',{connected:false},1),/待确认/);
  const idle={connected:true,online:true,feedback:{enable_status:1,robot_mode:5}};
- assert.equal(selectTrajectoryPreset(original,'blockly_2026yibao',idle).controller.defaultProject,'blockly_2026yibao');
- assert.throws(()=>selectTrajectoryPreset(original,'blockly_kkkl',{...idle,feedback:{enable_status:1,robot_mode:7}}),/已上使能/);
- assert.throws(()=>selectTrajectoryPreset(original,'blockly_kkkl',{...idle,online:false}),/反馈不可用/);
+ assert.equal(selectTrajectoryPreset(original,'blockly_yibao01',idle).controller.defaultProject,'blockly_yibao01');
+ assert.throws(()=>selectTrajectoryPreset(original,'blockly_kkkl1201',{...idle,feedback:{enable_status:1,robot_mode:7}}),/已上使能/);
+ assert.throws(()=>selectTrajectoryPreset(original,'blockly_kkkl1201',{...idle,online:false}),/反馈不可用/);
 });
 
 test('folder import preserves complete controller projects, registers relative paths and rejects bad uploads',t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mg400-projects-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  for(const name of Object.values(mg400Files))fs.copyFileSync(new URL('./config/'+name,import.meta.url),path.join(dir,name));
  const store=createMG400ConfigStore(pathToFileURL(dir+path.sep));
- const source=new URL('./config/mg400-projects/blockly_kkkl/',import.meta.url);
+ const source=new URL('./config/mg400-projects/blockly_kkkl1201/',import.meta.url);
  const files=fs.readdirSync(source).map(name=>({path:name,data:fs.readFileSync(new URL(name,source)).toString('base64')}));
  const expected=store.read().raw.trajectories;
  const saved=store.importProject({projectName:'new',name:'新轨迹',files,expected});
@@ -102,7 +102,7 @@ test('deleting a platform project clears its selection, leaves other presets, an
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  for(const name of Object.values(mg400Files))fs.copyFileSync(new URL('./config/'+name,import.meta.url),path.join(dir,name));
  const store=createMG400ConfigStore(pathToFileURL(dir+path.sep)),initial=store.read();
- const source=new URL('./config/mg400-projects/blockly_kkkl/',import.meta.url);
+ const source=new URL('./config/mg400-projects/blockly_kkkl1201/',import.meta.url);
  const files=fs.readdirSync(source).map(name=>({path:name,data:fs.readFileSync(new URL(name,source)).toString('base64')}));
  const input={projectName:'blockly_demo_delete',name:'待删除工程',files};
  const imported=store.importProject({...input,expected:initial.raw.trajectories});
@@ -117,15 +117,14 @@ test('deleting a platform project clears its selection, leaves other presets, an
  assert.doesNotThrow(()=>store.importProject({...input,expected:deleted.raw.trajectories}));
 });
 
-test('a bundled controller project can be reimported under its exact legacy name',t=>{
+test('an unprefixed controller project can be imported under its exact name',t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mg400-reimport-'));
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  for(const name of Object.values(mg400Files))fs.copyFileSync(new URL('./config/'+name,import.meta.url),path.join(dir,name));
  const store=createMG400ConfigStore(pathToFileURL(dir+path.sep));
- const source=new URL('./config/mg400-projects/kkkk1123/',import.meta.url);
+ const source=new URL('./config/mg400-projects/blockly_kkkl1201/',import.meta.url);
  const files=fs.readdirSync(source).map(name=>({path:name,data:fs.readFileSync(new URL(name,source)).toString('base64')}));
- const deleted=store.deleteProject({projectName:'kkkk1123',expected:store.read().raw.trajectories});
- const saved=store.importProject({projectName:'kkkk1123',preserveName:true,name:'原工程',files,expected:deleted.raw.trajectories});
- assert.equal(saved.projectName,'kkkk1123');
- assert.equal(store.projectFolder('kkkk1123'),path.join(dir,'mg400-projects','kkkk1123')+path.sep);
+ const saved=store.importProject({projectName:'kkkl1201',preserveName:true,name:'原工程',files,expected:store.read().raw.trajectories});
+ assert.equal(saved.projectName,'kkkl1201');
+ assert.equal(store.projectFolder('kkkl1201'),path.join(dir,'mg400-projects','kkkl1201')+path.sep);
 });

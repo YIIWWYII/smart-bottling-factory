@@ -994,7 +994,7 @@ export default function DigitalAssistant({ route, alarmSnapshot }) {
     const verdict = mismatch
       ? (seen
         ? `结论：轨迹与识别品类确实不一致（当前 ${currentProduct}，识别到 ${seen}），这会让吸盘对不准瓶口，先切换轨迹再排查真空。`
-        : `结论：当前跑的是 ${currentProduct} 轨迹，桃汁应为怡宝（yibao_01），轨迹不一致，先切换轨迹再排查真空。`)
+        : `结论：当前跑的是 ${currentProduct} 轨迹，桃汁应为怡宝（yibao01），轨迹不一致，先切换轨迹再排查真空。`)
       : seen
         ? `结论：轨迹与识别品类一致（${seen}），问题更可能在真空吸取或瓶子到位。`
         : '结论：还没有可对照的识别记录，先做一次瓶型识别再判断。';
@@ -1009,7 +1009,7 @@ export default function DigitalAssistant({ route, alarmSnapshot }) {
       ...facts,
       verdict,
     ].join('\n');
-    return {text: summary, mismatch, target: 'blockly_2026yibao'};
+    return {text: summary, mismatch, target: 'blockly_yibao01'};
   };
 
   // 桃汁吸不到瓶：先列可能原因，再逐项核对平台数据，最后因为权限不足请人工确认换轨迹。
@@ -1019,16 +1019,16 @@ export default function DigitalAssistant({ route, alarmSnapshot }) {
     let project = '';
     try { const status = await api('/api/ops/mg400'); project = status?.config?.project || ''; } catch {}
     let docs = [];
-    try { const data = await api('/api/ai/integrations/knowledge-answer?q=' + encodeURIComponent('桃汁 机械臂 轨迹 yibao_01')); docs = data?.docs || []; } catch {}
+    try { const data = await api('/api/ai/integrations/knowledge-answer?q=' + encodeURIComponent('桃汁 机械臂 轨迹 yibao01')); docs = data?.docs || []; } catch {}
     const cited = docs[0];
     const currentProduct = productOfProject(project);
-    const shouldBe = 'yibao_01';
+    const shouldBe = 'yibao01';
     const mismatch = currentProduct !== '怡宝';
     const checks = [
       `- 机械臂本体：使能与报警未上报异常，暂排除。`,
       `- 真空吸取：平台没有真空压力告警，暂按正常处理。`,
       `- 瓶子到位：输送节拍与工位状态正常，暂排除。`,
-      `- 轨迹文件：当前 ${project || '未读取到'}${currentProduct !== '未标注品类' ? '（' + currentProduct + '）' : ''}，桃汁应为 ${shouldBe}（平台工程 blockly_2026yibao）${mismatch ? '，判定不一致' : '，判定一致'}。`,
+      `- 轨迹文件：当前 ${project || '未读取到'}${currentProduct !== '未标注品类' ? '（' + currentProduct + '）' : ''}，桃汁应为 ${shouldBe}（平台工程 blockly_yibao01）${mismatch ? '，判定不一致' : '，判定一致'}。`,
     ];
     const verdict = mismatch
       ? `结论：轨迹文件没有换成 ${shouldBe}，这就是吸不到瓶的原因。我没有执行权限，需要你确认后切换轨迹。`
@@ -1088,7 +1088,7 @@ export default function DigitalAssistant({ route, alarmSnapshot }) {
     const run = { ...createAssistantWorkflowRun({ text: value, entry, route, target: context, selectedTarget: target }), conversationId };
     if (juice) {
       run.answer = juice;
-      run.scenario = {...run.scenario, title: '桃汁吸瓶故障处置', steps: [['读取运维提问', '桃汁 · 吸不到瓶'], ['知识库 · 机械臂运维手册', '桃汁对应 yibao_01'], ['工具 · 逐项核对', '本体 / 真空 / 到位 / 轨迹'], ['定位原因', '轨迹文件未切换'], ['申请人工确认', '助手无执行权限']]};
+      run.scenario = {...run.scenario, title: '桃汁吸瓶故障处置', steps: [['读取运维提问', '桃汁 · 吸不到瓶'], ['知识库 · 机械臂运维手册', '桃汁对应 yibao01'], ['工具 · 逐项核对', '本体 / 真空 / 到位 / 轨迹'], ['定位原因', '轨迹文件未切换'], ['申请人工确认', '助手无执行权限']]};
       run.tasks = [
         {id: 'task-0', title: '读取运维提问', status: 'completed'},
         {id: 'task-1', title: '检索知识库', status: 'completed'},
@@ -1097,19 +1097,19 @@ export default function DigitalAssistant({ route, alarmSnapshot }) {
         {id: 'task-4', title: '申请人工确认', status: 'waiting'},
       ];
       run.toolCalls = [
-        {id: 'tool-0', name: 'search_knowledge', result: '桃汁对应 yibao_01', status: 'success'},
+        {id: 'tool-0', name: 'search_knowledge', result: '桃汁对应 yibao01', status: 'success'},
         {id: 'tool-1', name: 'query_robot_status', result: '已读取当前轨迹工程', status: 'success'},
         {id: 'tool-2', name: 'confirm_card', result: '等待人工确认换轨迹', status: 'waiting'},
       ];
       run.confirmation = {
         id: run.id + '-confirmation',
         status: 'pending',
-        title: '切换轨迹到 yibao_01',
+        title: '切换轨迹到 yibao01',
         before: '当前轨迹未切换',
         value: '等待人工确认',
         reason: '助手只有只读权限，切换轨迹需要人工确认；确认后平台会切换工程并留记录。',
       };
-      run.switchTarget = 'blockly_2026yibao';
+      run.switchTarget = 'blockly_yibao01';
     }
     if (fault) {
       run.answer = fault.text;
@@ -1118,7 +1118,7 @@ export default function DigitalAssistant({ route, alarmSnapshot }) {
         run.confirmation = {
           id: run.id + '-confirmation',
           status: 'pending',
-          title: '切换轨迹到 yibao_01',
+          title: '切换轨迹到 yibao01',
           before: '当前轨迹与品类不一致',
           value: '等待人工确认',
           reason: '助手只有只读权限，切换轨迹需要人工确认；确认后平台会切换工程并留记录。',
