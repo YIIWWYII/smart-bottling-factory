@@ -5,12 +5,12 @@ import {Modal} from './ui';
 import {renderingMode} from './renderingPolicy';
 
 const modes=[['software','软件渲染','仅用 CPU 绘制'],['hybrid','混合节能','GPU 绘制 3D · 30 帧上限'],['hardware','硬件加速','默认 · 优先 GPU · 60 帧上限']];
-const scenes=[['classic','原版车间','原有厂房、工位模型和灯光'],['daylight','日光车间','完整产线设备、厂房侧窗和顶灯；可近看水洗与灌装']];
+const scenes=[['classic','原版车间','原有厂房、工位模型和灯光'],['daylight','日光车间','浅色墙面和高窗，突出产线设备']];
 function SceneSettings(){
  const {ops,mutate}=useTwin(),current=ops?.preferences?.sceneVariant==='classic'?'classic':'daylight';
  const [busy,setBusy]=useState(false),[note,setNote]=useState('');
  async function select(value){setBusy(true);setNote('');try{const saved=await mutate('/api/ops/preferences',{sceneVariant:value});if(saved.sceneVariant!==value)throw Error('场景未保存');setNote('已切换为'+scenes.find(([id])=>id===value)[1]);}catch(e){setNote(e.message);}finally{setBusy(false);}}
- return <section className="settings-panel"><header><h2>产线场景</h2><p>数字展板、工位终端和设备预览共用。切换后自动保存。</p></header><div className="plant-scene-options" role="radiogroup" aria-label="产线场景">{scenes.map(([id,title,description])=><label className="setting-row" data-current={current===id} key={id}><img src={`/images/cell-${id}.webp?revision=daylight-hall-1`} width="112" height="72" alt=""/><div><strong>{title}</strong><span>{description}</span></div><input type="radio" name="plant-scene" checked={current===id} disabled={busy||!ops} onChange={()=>select(id)} style={{width:22,height:22}}/></label>)}</div>{note&&<p role="status">{note}</p>}</section>;
+ return <section className="settings-panel"><header><h2>产线场景</h2><p>数字展板、工位终端和设备预览共用。切换后自动保存。</p></header><div className="plant-scene-options" role="radiogroup" aria-label="产线场景">{scenes.map(([id,title,description])=><label className="setting-row" data-current={current===id} key={id}><img src={`/images/cell-${id}.webp?revision=daylight-hall-2`} width="112" height="72" alt=""/><div><strong>{title}</strong><span>{description}</span></div><input type="radio" name="plant-scene" checked={current===id} disabled={busy||!ops} onChange={()=>select(id)} style={{width:22,height:22}}/></label>)}</div>{note&&<p role="status">{note}</p>}</section>;
 }
 export default function RenderingSettings(){
  const [mode,setMode]=useState(renderingMode),[local,setLocal]=useState(false),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[help,setHelp]=useState(false),[gpu,setGpu]=useState('尚未检测');

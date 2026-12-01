@@ -2,16 +2,30 @@ import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,Bell,ChevronRight,X} from 'lucide-react';
 import {api,useTwin} from './TwinState';
 import {ReportText} from './ui';
-import {unseenAlarm} from './assistantReport';
 import './alarm-notifications.css';
 
 const modeLabel={simulation:'模拟数据',real:'真实数据',mixed:'混合数据'};
 const statusLabel=row=>row.resolvedAt?'已结束':'待处理';
 
-export default function AlarmNotifications({onAlarm}){
- const {ops,dataMode}=useTwin(),[rows,setRows]=useState([]),[expanded,setExpanded]=useState(false),[selectedId,setSelectedId]=useState(null),[error,setError]=useState(''),[reports,setReports]=useState([]),[report,setReport]=useState(null),[reportBusy,setReportBusy]=useState(false);
- const container=useRef(null),toggle=useRef(null),seen=useRef(null);
- useEffect(()=>{let live=true,pending=false;setRows([]);setExpanded(false);setSelectedId(null);setReport(null);setReports([]);seen.current=null;const load=async()=>{if(pending)return;pending=true;try{const result=await api('/api/ai/alarm-notifications');if(live){const next=unseenAlarm(result,seen.current);seen.current=new Set([...(seen.current||[]),...result.map(r=>r.id)]);setRows(result);if(next)onAlarm?.({mode:dataMode,at:Date.now()});setError('');}}catch(e){if(live)setError(e.message);}finally{pending=false;}};load();const timer=setInterval(load,2000);return()=>{live=false;clearInterval(timer);};},[dataMode,onAlarm]);
+export default function AlarmNotifications({onSnapshot}){
+ const {ops}=useTwin(),dataMode=ops?.dataMode,[rows,setRows]=useState([]),[expanded,setExpanded]=useState(false),[selectedId,setSelectedId]=useState(null),[error,setError]=useState(''),[reports,setReports]=useState([]),[report,setReport]=useState(null),[reportBusy,setReportBusy]=useState(false);
+ const container=useRef(null),toggle=useRef(null);
+ useEffect(()=>{
+  if(!dataMode)return;
+  let live=true,pending=false,latest;
+  setRows([]);setExpanded(false);setSelectedId(null);setReport(null);setReports([]);
+  const load=async()=>{
+   if(pending)return;pending=true;
+   try{
+    const result=await api('/api/ai/alarm-notifications',undefined,AbortSignal.timeout(5000));
+    if(!live)return;
+    latest=result;setRows(result);onSnapshot?.({mode:dataMode,rows:result});setError('');
+   }catch(e){if(live){setError(e.message);onSnapshot?.({mode:dataMode,rows:latest,error:true});}}
+   finally{pending=false;}
+  };
+  load();const timer=setInterval(load,2000);
+  return()=>{live=false;clearInterval(timer);};
+ },[dataMode,onSnapshot]);
  useEffect(()=>{if(!expanded)return;const outside=e=>{if(!container.current?.contains(e.target))setExpanded(false);};const escape=e=>{if(e.key==='Escape'){setExpanded(false);toggle.current?.focus();}};document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};},[expanded]);
  useEffect(()=>{let live=true;api('/api/ai/alarm-reports').then(items=>{if(live)setReports(items);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[dataMode]);
  const createReport=async()=>{setReportBusy(true);setError('');try{const next=await api('/api/ai/alarm-reports',{});if(next.id){setReport(next);setReports(list=>[next,...list]);setExpanded(true);}else setError(next.answer);}catch(e){setError(e.message);}finally{setReportBusy(false);}};

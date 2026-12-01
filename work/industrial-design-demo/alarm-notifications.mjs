@@ -27,6 +27,11 @@ export function createAlarmNotifications({file,analyze}){
    if(JSON.stringify(rows)!==previous)save();void drain();
   },
   list:mode=>rows.filter(r=>r.mode===mode).slice(-100).reverse(),
+  claimSpeech(id,mode){
+   const row=rows.find(r=>r.id===id&&r.mode===mode&&r.status==='completed');
+   if(!row||row.speechClaimed)return false;
+   row.speechClaimed=true;save();return true;
+  },
   retry(id){const row=rows.find(r=>r.id===id);if(row?.status==='failed'){row.status='pending';row.error='';save();void drain();}},
   close(){closed=true;}
  };

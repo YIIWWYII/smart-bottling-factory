@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {mkdtempSync,rmdirSync,unlinkSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {createAlarmNotifications} from './alarm-notifications.mjs';
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 test('repeated polling analyzes an alarm once and records its resolution',async()=>{
@@ -16,4 +19,19 @@ test('failure is visible, does not auto-loop, and can be retried',async()=>{
  assert.equal(calls,1);assert.equal(n.list('real')[0].error,'服务离线');
  n.retry(n.list('real')[0].id);await settle();assert.equal(calls,2);assert.equal(n.list('real')[0].status,'completed');
  assert.deepEqual(n.list('simulation'),[]);
+});
+test('only one page can claim a completed report for speech, including after a restart',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'alarm-speech-'));
+ t.after(()=>{try{unlinkSync(join(dir,'alarms.json'));}finally{rmdirSync(dir);}});
+ const options={file:join(dir,'alarms.json'),analyze:async()=>({answer:'检查传感器',goalStatus:'completed'})};
+ const alarms=createAlarmNotifications(options);
+ alarms.observe([{id:'a'}],'simulation');
+ const {id}=alarms.list('simulation')[0];
+ assert.equal(alarms.claimSpeech(id,'simulation'),false);
+ await settle();
+ assert.equal(alarms.claimSpeech(id,'real'),false);
+ assert.equal(alarms.claimSpeech(id,'simulation'),true);
+ assert.equal(alarms.claimSpeech(id,'simulation'),false);
+ alarms.close();
+ assert.equal(createAlarmNotifications(options).claimSpeech(id,'simulation'),false);
 });

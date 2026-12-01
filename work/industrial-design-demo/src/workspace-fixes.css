@@ -11,16 +11,37 @@
 .demo-shell .demo-nav .demo-nav-pages a{flex:1;white-space:nowrap}
 .demo-shell .demo-nav .app-wordmark-copy small{color:#415e77;font-size:15px;font-weight:550}
 .demo-shell[data-color-mode=dark] .demo-nav .app-wordmark-copy small{color:#c3d6e8}
-@media(min-width:1201px){
+@media(min-width:1360px){
  .demo-shell .demo-nav{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);height:auto;min-height:80px;padding:8px clamp(16px,2vw,34px);column-gap:12px}
- .demo-shell .demo-nav .demo-source{justify-self:end;max-width:100%;flex-wrap:wrap;row-gap:4px}
 }
-@media(max-width:760px){.demo-shell .demo-nav .app-wordmark-copy small{display:block;font-size:13px}}
-@media(max-width:360px){.demo-shell .demo-nav .demo-nav-pages a{font-size:14px;gap:4px}}
-
+@media(761px <= width < 1360px){
+ .demo-shell .demo-nav{display:grid;grid-template-columns:minmax(0,1fr) auto;height:auto;gap:10px 14px;padding:10px 20px}
+ .demo-shell .demo-nav .demo-nav-pages{grid-column:1/-1;grid-row:2}
+}
+.demo-shell .demo-nav .demo-source{justify-self:end;flex-wrap:nowrap;gap:8px;white-space:nowrap}
+.demo-shell .demo-source > *{flex:none}
+.demo-shell .demo-source .global-theme-switch{margin-left:0}
+.demo-shell .demo-source .global-theme-switch button{padding-inline:7px}
+.demo-shell .demo-source .alarm-notifications-toggle,
+.demo-shell .demo-source .platform-address-button,
+.demo-shell .demo-source .source-mode-button{min-height:40px}
 .platform-address-button{display:inline-flex;align-items:center;gap:6px;justify-content:center;min-height:38px;padding:6px 10px;white-space:nowrap;font-size:14px}
 .demo-source .platform-address-button{color:inherit}
-@media(min-width:1201px) and (max-width:1350px){.demo-source .platform-address-button span{display:none}}
+@media(width < 1920px){
+ .demo-source .platform-address-inline,.demo-shell .demo-source > i{display:none}
+}
+@media(width < 1560px){.demo-source .source-mode-storage{display:none}}
+@media(1360px <= width < 1560px), (width <= 900px){
+ .demo-source .platform-address-button span{display:none}
+}
+@media(max-width:760px){
+ .demo-shell .demo-nav .app-wordmark-copy small{display:block;font-size:13px}
+ .demo-shell .demo-nav .demo-source{justify-self:center}
+}
+@media(max-width:400px){
+ .demo-shell .demo-source .global-theme-switch button span{display:none!important}
+}
+@media(max-width:360px){.demo-shell .demo-nav .demo-nav-pages a{font-size:14px;gap:4px}}
 
 /* A solid surface keeps network addresses readable over the page. */
 dialog.modal.platform-address-modal,.demo-shell[data-color-mode] dialog.modal.platform-address-modal{

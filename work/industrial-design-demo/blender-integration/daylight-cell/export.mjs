@@ -1,4 +1,4 @@
-// node export.mjs <public/models directory> <Blender modules.glb> [uncompressed hall review.glb]
+// node export.mjs <public/models directory> <Blender modules.glb> [uncompressed hall review.glb] [--hall-only]
 import {NodeIO,PropertyType} from '@gltf-transform/core';
 import {ALL_EXTENSIONS,EXTMeshoptCompression} from '@gltf-transform/extensions';
 import {copyToDocument,weld,simplifyPrimitive,dedup,prune,unpartition} from '@gltf-transform/functions';
@@ -6,9 +6,9 @@ import {MeshoptEncoder,MeshoptSimplifier} from 'meshoptimizer';
 import {mkdir} from 'node:fs/promises';import path from 'node:path';
 await Promise.all([MeshoptEncoder.ready,MeshoptSimplifier.ready]);
 const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder});
-const [models,kitPath,detailPath]=process.argv.slice(2),kit=await io.read(kitPath),dest=path.join(models,'factory-daylight');await mkdir(dest,{recursive:true});
-const roomParts=/^(Shipping door|Shutter ribs|Loading shutter|Dock identifier|Control room rear|Control room side|Control room header|Control room ID|Anchor bolt|Column |Back insulated|Back wall|Clerestory|Window |West wall|LED diffuser|LED linear housing|Luminaire suspension|Overhead service trunk|Compressed air main|Sanitary supply main|Utility hanger|Pipe stanchion|Equipment utility drop|Reinforced floor slab|Sealed epoxy floor|Floor expansion joint|Floor zone label|Walkway boundary|Zone marking|AGV lane dash|Pedestrian route|Side pedestrian route|Wall impact skirting)/i;
-const variants=['hall','wash','gas','vision','beverage','filler','secondary','robot','agv','warehouse'];
+const args=process.argv.slice(2),[models,kitPath,detailPath]=args.filter(arg=>arg!=='--hall-only'),kit=await io.read(kitPath),dest=path.join(models,'factory-daylight');await mkdir(dest,{recursive:true});
+const roomParts=/^(Shipping door|Shutter ribs|Loading shutter|Dock identifier|Control room rear|Control room side|Control room header|Control room ID|Anchor bolt|Column |Back insulated|Back wall|Clerestory|Window |West wall|LED diffuser|LED linear housing|Luminaire suspension|Overhead service trunk|Compressed air main|Sanitary supply main|Utility hanger|Pipe stanchion|Equipment utility drop|Reinforced floor slab|Sealed epoxy floor|Floor expansion joint|Floor zone label|Walkway boundary|Zone marking|AGV lane dash|Pedestrian route|Side pedestrian route|Wall impact skirting|Cabinet handle|Cabinet indicator|Cabinet service door|Electrical label|Electrical service cabinet|Control desk|Operator display|Operator monitor)/i;
+const variants=args.includes('--hall-only')?['hall']:['hall','wash','gas','vision','beverage','filler','secondary','robot','agv','warehouse'];
 for(const [code,native] of [...variants.map(code=>[code,false]),...(detailPath?[['hall',true]]:[])]){
  const doc=await io.read(path.join(models,'factory-realistic',code+'.glb')),root=doc.getRoot(),scene=root.listScenes()[0];
  if(code==='hall')for(const n of scene.listChildren())if(roomParts.test(n.getName()))n.dispose();
@@ -30,7 +30,7 @@ for(const [code,native] of [...variants.map(code=>[code,false]),...(detailPath?[
   if((matcher?.test(n.getName())||replacedCargo)&&n.getMesh()&&!n.listChildren().length)n.dispose();
  }
  const station=group=>group==='fillerStroke'?'filler':group==='washDetail'?'wash':group.startsWith('vessel')?'beverage':group;
- const parts=kit.getRoot().listScenes()[0].listChildren().filter(n=>{const group=n.getName().split('__')[1];return (native||group!=='washDetail')&&(code==='hall'||station(group)===code);});
+ const parts=kit.getRoot().listScenes()[0].listChildren().filter(n=>{const group=n.getName().split('__')[1];return (native||!['washDetail','Roof'].includes(group))&&(code==='hall'||station(group)===code);});
  const map=copyToDocument(doc,kit,parts);
  for(const n of parts){
   const group=n.getName().split('__')[1],room=['Room','Roof'].includes(group),target=room?scene:root.listNodes().find(x=>x.getName()===(group==='fillerStroke'?'Motion_filler':'Asset_'+station(group))),obj=map.get(n);
