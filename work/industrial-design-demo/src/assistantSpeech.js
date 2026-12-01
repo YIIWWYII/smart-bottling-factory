@@ -35,7 +35,8 @@ export function assistantVoiceLabel() {
   return voice?.name || '';
 }
 
-export function speakWithAssistantVoice(text, { delay = 1000 } = {}) {
+let pendingSpeech;
+export function speakWithAssistantVoice(text, { delay = 1000, onEnd } = {}) {
   const synth = window.speechSynthesis;
   const content = String(text || '').trim();
   if (!synth || !content) return false;
@@ -48,8 +49,11 @@ export function speakWithAssistantVoice(text, { delay = 1000 } = {}) {
   utterance.rate = readNumber(RATE_KEY, 0.6, 1.8, 1.1);
   utterance.volume = readNumber(VOLUME_KEY, 0, 1, 1);
   utterance.pitch = 1.08;
+  if (onEnd) utterance.onend = onEnd;
+  window.clearTimeout(pendingSpeech);
   try { synth.cancel(); } catch {}
-  window.setTimeout(() => {
+  pendingSpeech = window.setTimeout(() => {
+    pendingSpeech = undefined;
     try { if (synth.paused) synth.resume(); synth.speak(utterance); } catch {}
   }, delay);
   return true;

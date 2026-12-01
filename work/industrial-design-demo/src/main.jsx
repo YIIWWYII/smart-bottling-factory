@@ -1,5 +1,5 @@
 import DataModeSelector from './DataModeSelector';
-import { TwinProvider,useTwin,recordEvent,api } from './TwinState';
+import { TwinProvider,useTwin,recordEvent } from './TwinState';
 import DigitalAssistant from './DigitalAssistant';
 import AlarmNotifications from './AlarmNotifications';
 import React, { useEffect, useRef, useState } from 'react';
@@ -120,43 +120,21 @@ function App(){
   const [colorMode,setColorMode]=useState(()=>localStorage.getItem('bottleworks-color-mode')||'light');
   useEffect(()=>{localStorage.setItem('bottleworks-color-mode',colorMode);},[colorMode]);
   const {route}=view;
-  const viewRevision=useRef(0),pendingViews=useRef(0),viewQueue=useRef(Promise.resolve());
   useEffect(()=>{recordEvent('page',routeNames[readView().route]);},[]);
-  useEffect(()=>{
-    const shared=ops?.sharedView;
-    if(!shared||shared.revision<=viewRevision.current||pendingViews.current)return;
-    viewRevision.current=shared.revision;
-    if(location.hash!==`#${shared.route}`){
-      history.replaceState(history.state,'',`#${shared.route}`);
-      window.scrollTo(0,0);
-    }
-    setView(shared);
-  },[ops]);
   const previousTheme=useRef(colorMode);useEffect(()=>{if(previousTheme.current!==colorMode)recordEvent('theme',colorMode==='dark'?'黑夜模式':'白昼模式');previousTheme.current=colorMode;},[colorMode]);
   const timer=useRef(null);
   const notify=React.useCallback(message=>{setToast(message);clearTimeout(timer.current);timer.current=setTimeout(()=>setToast(''),3500);},[]);
-  const publishView=React.useCallback(next=>{
-    setView(next);
-    pendingViews.current++;
-    viewQueue.current=viewQueue.current.then(async()=>{
-      try{
-        const saved=await api('/api/ops/shared-view',next,AbortSignal.timeout(8000));
-        viewRevision.current=saved.revision;
-      }catch(e){notify(`页面同步失败：${e.message}`);}
-      finally{pendingViews.current--;}
-    });
-  },[notify]);
   useEffect(()=>{
     const onHash=()=>{
       const next=readView();
-      publishView(next);
+      setView(next);
       recordEvent('page',routeNames[next.route]);
       window.scrollTo(0,0);
     };
     window.addEventListener('hashchange',onHash);
     const clock=setInterval(()=>setTime(new Date().toLocaleTimeString('zh-CN',{hour12:false})),1000);
     return()=>{window.removeEventListener('hashchange',onHash);clearInterval(clock);clearTimeout(timer.current);};
-  },[publishView]);
+  },[]);
   useEffect(()=>{
     if(route==='station'){
       sessionStorage.removeItem('preview-stage');
@@ -165,6 +143,6 @@ function App(){
     if(route==='display')sessionStorage.removeItem('display-view');
   },[route]);
   if(!ops)return <main className="source-overview" aria-live="polite"><h1>{error?'暂时无法连接服务器':'正在连接数据服务'}</h1><p>{error?'请确认电脑服务已启动，设备与电脑处于同一网络。':'读取数据模式与产线状态…'}</p>{error&&<><p>当前地址：{location.origin}</p><button className="primary" onClick={refresh}>重新连接</button> <PlatformAddressButton colorMode={colorMode}/></>}</main>;
-  return <div className={`demo-shell theme-${route}`} data-color-mode={colorMode}><nav className="demo-nav" aria-label="主要功能"><a className="app-wordmark" href="#display"><span className="wordmark-symbol">B<span>╱</span></span><span className="app-wordmark-copy"><strong>鸿眸瓶安</strong><small>AI驱动的智慧工厂协同系统</small></span></a><div className="demo-nav-pages">{routes.map(({id,label,icon:Icon})=><a key={id} href={`#${id}`} aria-current={route===id?'page':undefined} className={route===id?'active':''}><Icon size={14}/>{label}</a>)}</div><span className="demo-source"><AlarmNotifications onSnapshot={setAlarmSnapshot}/><PlatformAddressButton colorMode={colorMode}/><i/><DataModeSelector colorMode={colorMode}/><span className="ex-theme-switch global-theme-switch" role="group" aria-label="显示主题"><button aria-label="白昼" title="白昼" aria-pressed={colorMode==='light'} onClick={()=>setColorMode('light')}><Sun size={16}/><span>白昼</span></button><button aria-label="黑夜" title="黑夜" aria-pressed={colorMode==='dark'} onClick={()=>setColorMode('dark')}><Moon size={16}/><span>黑夜</span></button></span></span></nav>{route==='display'?<Display time={time} pageView={view} onViewChange={publishView}/>:route==='station'?<Station notify={notify} pageView={view} onViewChange={publishView}/>:<Admin notify={notify}/>}<DigitalAssistant route={route} alarmSnapshot={alarmSnapshot}/><Toast message={toast}/></div>;
+  return <div className={`demo-shell theme-${route}`} data-color-mode={colorMode}><nav className="demo-nav" aria-label="主要功能"><a className="app-wordmark" href="#display"><span className="wordmark-symbol">B<span>╱</span></span><span className="app-wordmark-copy"><strong>鸿眸瓶安</strong><small>AI驱动的智慧工厂协同系统</small></span></a><div className="demo-nav-pages">{routes.map(({id,label,icon:Icon})=><a key={id} href={`#${id}`} aria-current={route===id?'page':undefined} className={route===id?'active':''}><Icon size={14}/>{label}</a>)}</div><span className="demo-source"><AlarmNotifications onSnapshot={setAlarmSnapshot}/><PlatformAddressButton colorMode={colorMode}/><i/><DataModeSelector colorMode={colorMode}/><span className="ex-theme-switch global-theme-switch" role="group" aria-label="显示主题"><button aria-label="白昼" title="白昼" aria-pressed={colorMode==='light'} onClick={()=>setColorMode('light')}><Sun size={16}/><span>白昼</span></button><button aria-label="黑夜" title="黑夜" aria-pressed={colorMode==='dark'} onClick={()=>setColorMode('dark')}><Moon size={16}/><span>黑夜</span></button></span></span></nav>{route==='display'?<Display time={time} pageView={view} onViewChange={setView}/>:route==='station'?<Station notify={notify} pageView={view} onViewChange={setView}/>:<Admin notify={notify}/>}<DigitalAssistant route={route} alarmSnapshot={alarmSnapshot}/><Toast message={toast}/></div>;
 }
 createRoot(document.getElementById('root')).render(<TwinProvider><App/></TwinProvider>);

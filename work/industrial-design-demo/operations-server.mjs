@@ -37,8 +37,6 @@ const recipe=(id,name,volume)=>({id,title:name+' · 工艺配方',kind:'recipe',
 function initial(){return {employees:[{id:'admin',name:'本机管理员',role:'admin',enabled:true,stages:[0,1,2,3,4,5,6,7,8]},{id:'engineer',name:'工艺工程师（演示）',role:'engineer',enabled:true,stages:[0,1,2,3,4,5,6,7,8]},{id:'operator',name:'灌装操作员（演示）',role:'operator',enabled:true,stages:[4]},{id:'viewer',name:'观察员（演示）',role:'viewer',enabled:true,stages:[]}],documents:[recipe('LIME-500','青柠气泡水',500),recipe('SODA-350','原味苏打水',350),{id:'LINE-GUIDE',title:'产线能力与数据说明',kind:'document',status:'published',version:1,owner:'系统演示',updated:now(),content:'当前产线有九工序：瓶体预处理、气体安全检测、瓶体外观检测、饮料准备、精密灌装、成品二次检测、智能装箱、AGV 运输、智能仓储。数字模型与状态为模拟，不是真实遥测。模型服务不能绕过设备联锁；换配方后保持暂停，人工核对后恢复。'+capabilities.map(c=>`${stages[c.stageIndex].name} / ${c.device}：${c.label} ${c.min??''} 至 ${c.max??''} ${c.unit}`).join('\n')}],audit:[],controls:Object.fromEntries(capabilities.map(c=>[c.id,c.type==='NUMBER'?Number(c.initial):c.initial])),auto:{enabled:false,minConfidence:.95,obstacleLimit:.3},interlock:false,lastDecision:null,activeProduct:'LIME-500',tick:0,updated:Date.now(),produced:8426,bottles:3574,liquid:1787,completed:0,states:stages.map(s=>({mode:'running',value:s.value,rate:s.rate,target:s.target,history:Array(16).fill(s.value)}))};}
 export async function createOperations(env=process.env){
  const storage=await openDatabase(env),requestContext=new AsyncLocalStorage();
- let sharedView=null;
- let viewRevision=Date.now();
  const existing=storage.read();let db=existing||(fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'')):initial());
  db.tasks=existing?storage.tasks():initialTasks.map(t=>({...t,line:'当前产线',version:1,createdAt:now(),updatedAt:now(),deletedAt:null,archivedAt:null}));db.tasks.forEach(t=>{t.archivedAt??=null;t.deletedAt??=null;t.dataMode??='simulation';});db.employees.forEach(e=>{e.roles=Array.isArray(e.roles)&&e.roles.length?e.roles:[e.role];e.role=e.roles[0];});db.roleSettings={...defaultRoleSettings,...(db.roleSettings||{})};db.alerts??=initialAlerts;db.preferences??={dense:false,notifications:true};
  db.products=prepareProductCatalog(db.products??structuredClone(productDefaults),db.documents);db.materials??=[];db.assets??=equipmentAssets.map((a,i)=>({...a,id:'asset-'+i,code:stages[i].code,version:1,enabled:true}));
@@ -424,23 +422,7 @@ const defaults=[
   if(p==='/api/ops/state'&&!write)return snapshot();
   if(p.startsWith('/api/ops/standard/')){const action=p.split('/').pop();if(!write&&action!=='list')fail('需要 POST 请求。',405);if(['extract','audit'].includes(action))fail('请通过 AI 提取接口提交。',403);return standard(user).route(action,body);}
   if(['/api/ops/management','/api/ops/formulas','/api/ops/strategies','/api/ops/material-usage'].includes(p)){if(p!=='/api/ops/management'&&!write)fail('需要 POST。',405);return managementRoute({db,p,body,write,user,requireRole,log});}
-  if(p==='/api/ops/shared-view'&&write){
-   const {route,stage,tab,showLogistics,displayView,dimension}=body;
-   if(!['station','display','admin'].includes(route))fail('页面无效。');
-   let view={route};
-   if(route==='station'){
-    if(!Number.isInteger(stage)||stage<0||stage>=stages.length||!['equipment','plan','trend','vision'].includes(tab)||typeof showLogistics!=='boolean')fail('工位视图无效。');
-    if((tab==='vision'&&![2,5].includes(stage))||(showLogistics&&stage<7))fail('此工位不支持该视图。');
-    view={...view,stage,tab,showLogistics};
-   }
-   if(route==='display'){
-    if(!['drink','process'].includes(displayView)||!['3d','2d'].includes(dimension))fail('展板视图无效。');
-    view={...view,displayView,dimension};
-   }
-   sharedView={...view,revision:++viewRevision};
-   return sharedView;
-  }
-  if(p==='/api/ops/context'&&!write)return {sharedView,user,roles,roleSettings:db.roleSettings,employees:db.employees,capabilities,controls:activeControls(),protocol:protocolOn()?protocol.status():{enabled:false},auto:db.auto,interlock:db.interlock,lastDecision:db.lastDecision,products:db.products,assets:db.assets,materials:db.materials,documents:db.documents,audit:db.audit,tasks:db.tasks.filter(t=>taskVisible(t)&&!t.deletedAt&&!t.archivedAt),alerts:db.alerts.filter(a=>a.ruleId?a.dataMode===db.dataMode:db.dataMode==='simulation'),preferences:db.preferences,connectionStates:db.connections.map(c=>connectionStatus(c,db.telemetry[c.stageIndex],!!env.TELEMETRY_TOKEN,db.dataMode)),storage:'MySQL',simulation:db.dataMode==='simulation',dataMode:db.dataMode,realStages:db.realStages,lineMode:lineMode(),activeTask:activeTask()};
+  if(p==='/api/ops/context'&&!write)return {user,roles,roleSettings:db.roleSettings,employees:db.employees,capabilities,controls:activeControls(),protocol:protocolOn()?protocol.status():{enabled:false},auto:db.auto,interlock:db.interlock,lastDecision:db.lastDecision,products:db.products,assets:db.assets,materials:db.materials,documents:db.documents,audit:db.audit,tasks:db.tasks.filter(t=>taskVisible(t)&&!t.deletedAt&&!t.archivedAt),alerts:db.alerts.filter(a=>a.ruleId?a.dataMode===db.dataMode:db.dataMode==='simulation'),preferences:db.preferences,connectionStates:db.connections.map(c=>connectionStatus(c,db.telemetry[c.stageIndex],!!env.TELEMETRY_TOKEN,db.dataMode)),storage:'MySQL',simulation:db.dataMode==='simulation',dataMode:db.dataMode,realStages:db.realStages,lineMode:lineMode(),activeTask:activeTask()};
   if(p==='/api/ops/tasks'&&write){
    requireRole(user,['admin','engineer']);const action=body.action||'create',old=db.tasks.find(t=>t.id===body.id);if(action!=='create'&&(!old||!taskVisible(old)))fail('任务不存在。',404);if(old&&body.version!==old.version)fail('任务已被其他人修改，请关闭后重新打开。',409);
    const before=old?{...old}:null;
