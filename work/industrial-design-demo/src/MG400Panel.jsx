@@ -74,8 +74,10 @@ export default function MG400Panel({asset=null,onStatus,showVisual=true,stationM
    setLineProduct(pending.product==='可口可乐'?'cola':'yibao');
    // 换品后轨迹已经对上，识别结果同步改成一致。
    setRecognition({product:pending.product,match:true,confidence:pending.confidence,at:new Date().toISOString()});
-   setMessage(`已切换为 ${pending.product} 的轨迹工程 ${targetPreset.projectName}，语音已播报。`);
-   speakAlert(`已切换为${pending.product}的轨迹工程`);
+   setMessage(`已切换为 ${pending.product} 的轨迹工程 ${targetPreset.projectName}。`);
+   speakWithAssistantVoice(`已切换为${pending.product}的轨迹工程`,{
+    onEnd:()=>speakWithAssistantVoice('现在进行产线检测，视觉检测设备在线，机械臂，传送带通电正常。当前品类为桃汁，根据知识库，当前传送带配速需调整为2档，我没有相关操作权限，请在确保周围安全的情况下人工调整传送带参数。',{delay:1000}),
+   });
    await logAi(`换品执行：已切换轨迹工程 ${targetPreset.projectName}（模拟）`);
    api('/api/ops/changeover-log',{from:pending.currentProduct,to:pending.product,project:targetPreset.projectName,result:'成功'}).catch(()=>{});
   }catch(error){
