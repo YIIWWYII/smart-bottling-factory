@@ -1,3 +1,5 @@
+import { selectAssistantVoice } from './assistant-voices.js';
+
 // 和鸿眸助手共用一套音色与参数：同一份浏览器音色排序、同一份设置键、同样的起播延迟。
 const VOICE_KEY = 'hongmou-assistant-speech-voice';
 const RATE_KEY = 'hongmou-assistant-speech-rate';
@@ -11,7 +13,6 @@ const readNumber = (key, min, max, fallback) => {
   return fallback;
 };
 
-const voiceId = (voice) => voice.voiceURI || voice.name;
 const isChineseVoice = (voice) => /zh|cmn|chinese|中文|普通话/i.test(`${voice.lang} ${voice.name}`);
 const voiceRank = (voice) => {
   const name = voice.name || '';
@@ -30,7 +31,7 @@ export function assistantVoiceLabel() {
   const synth = window.speechSynthesis;
   const preferred = localStorage.getItem(VOICE_KEY) || '';
   const voices = orderedVoices(synth);
-  const voice = voices.find((item) => voiceId(item) === preferred || item.name === preferred) || voices[0];
+  const voice = selectAssistantVoice(voices, preferred);
   return voice?.name || '';
 }
 
@@ -40,7 +41,7 @@ export function speakWithAssistantVoice(text, { delay = 1000 } = {}) {
   if (!synth || !content) return false;
   const voices = orderedVoices(synth);
   const preferred = localStorage.getItem(VOICE_KEY) || '';
-  const voice = voices.find((item) => voiceId(item) === preferred || item.name === preferred) || voices[0] || null;
+  const voice = selectAssistantVoice(voices, preferred);
   const utterance = new SpeechSynthesisUtterance(content);
   if (voice) utterance.voice = voice;
   utterance.lang = voice?.lang || 'zh-CN';

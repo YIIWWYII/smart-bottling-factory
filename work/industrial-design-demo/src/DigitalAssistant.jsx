@@ -7,9 +7,10 @@ import { api, recordEvent, useTwin } from './TwinState';
 import { Modal, ReportText } from './ui';
 import AssistantPetPanel from './AssistantPetPanel';
 import AlarmReportView from './AlarmReportView';
+import { incomingAlarmReports } from './assistantReport';
 import VisionReportView from './VisionReportView';
 import {getRecognition} from './recognitionState';
-import { voicePreviewText } from './assistant-voices.js';
+import { selectAssistantVoice, voicePreviewText } from './assistant-voices.js';
 import { petActions, petDisplayDefaults, petLevel, petReward, petSizeRange, petStorageKey, readPet, updatePet } from './assistant-pet';
 import {
   ArrowLeft, ArrowUp, Bell, Bot, Check, ChevronDown, ChevronRight, ChevronUp, Clock3, ListChecks, MessageSquare,
@@ -23,6 +24,10 @@ import {
 
 const MAX_RUNS = 80;
 const autoSpeakKey = 'hongmou-assistant-auto-speak';
+const alarmVoiceKey = 'hongmou-assistant-alarm-voice';
+const alarmQueueKey = 'hongmou-assistant-unread-alarms';
+const alarmNoticeTime = 900;
+const alarmProgressTime = 4500;
 const speechVoiceKey = 'hongmou-assistant-speech-voice';
 const speechRateKey = 'hongmou-assistant-speech-rate';
 const outputSpeedKey = 'hongmou-assistant-output-speed';
@@ -273,21 +278,9 @@ function ScenarioRows({ title, name, result, rows, onChange }) {
   </details>;
 }
 
-export default function DigitalAssistant({ route, alarmPulse }) {
-  const { dataMode } = useTwin();
+export default function DigitalAssistant({ route, alarmSnapshot }) {
+  const dataMode = useTwin().ops?.dataMode;
   const [open, setOpen] = useState(false);
-  const [alarmed, setAlarmed] = useState(false);
-  useEffect(() => {
-    if (!alarmPulse || alarmPulse.mode !== dataMode) { setAlarmed(false); return; }
-    const remaining = 6800 - (Date.now() - alarmPulse.at);
-    if (remaining <= 0) { setAlarmed(false); return; }
-    setAlarmed(true);
-    // 新告警时把助手打开到告警记录，分析完成后自动跳到报告页。
-    setOpen(true);
-    setView('alarms');
-    const timer = window.setTimeout(() => setAlarmed(false), remaining);
-    return () => window.clearTimeout(timer);
-  }, [alarmPulse, dataMode]);
   // 平台上的面板（如联合检测结论）可以请求助手打开某个页面。
   useEffect(() => {
     const openView = (event) => {
@@ -332,6 +325,9 @@ export default function DigitalAssistant({ route, alarmPulse }) {
   const [autoSpeak, setAutoSpeak] = useState(() => {
     try { return localStorage.getItem(autoSpeakKey) === 'true'; } catch { return false; }
   });
+  const [alarmVoice, setAlarmVoice] = useState(() => {
+    try { return localStorage.getItem(alarmVoiceKey) !== 'false'; } catch { return true; }
+  });
   const speechSupported = !!(window.speechSynthesis && window.SpeechSynthesisUtterance);
   const speechVoiceLabel = useId();
   const [outputSpeed, setOutputSpeed] = useState(() => savedNumber(outputSpeedKey, .5, 3, 1));
@@ -347,7 +343,8 @@ export default function DigitalAssistant({ route, alarmPulse }) {
   });
   const activeVoice = speechVoices.some((voice) => voiceId(voice) === speechVoice) ? speechVoice : '';
   const chineseVoiceMissing = speechSupported && speechVoices.length > 0 && !speechVoices.some(isChineseVoice);
-  const autoVoiceLabel = speechVoices.length ? voiceLabel(speechVoices[0]) : '';
+  const autoVoice = selectAssistantVoice(speechVoices);
+  const autoVoiceLabel = autoVoice ? voiceLabel(autoVoice) : '';
   useEffect(() => {
     if (!speechSupported) return;
     const synth = window.speechSynthesis;
@@ -383,11 +380,23 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     } catch {}
     return interfaceScaleRange.default;
   });
-  const [alarmSnapshot, setAlarmSnapshot] = useState(null);
+  const alarmRecords = alarmSnapshot?.mode === dataMode ? alarmSnapshot?.rows : undefined;
+  const [alarmQueues, setAlarmQueues] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(alarmQueueKey)) || {}; } catch { return {}; }
+  });
+  const [alarmClock, setAlarmClock] = useState(null);
+  const seenAlarms = useRef(new Map());
+  const unreadAlarms = alarmQueues[dataMode];
+  const alarmId = unreadAlarms?.[0];
+  const petAlarm = alarmRecords?.find((row) => row.id === alarmId);
+  const alarmElapsed = alarmClock?.id === alarmId ? alarmClock?.elapsed ?? 0 : 0;
+  const alarmPhase = !petAlarm ? null : alarmElapsed < alarmNoticeTime ? 'new'
+    : alarmElapsed >= alarmProgressTime && ['completed', 'failed'].includes(petAlarm.status) ? petAlarm.status
+    : 'generating';
+  const alarmProgress = alarmPhase === 'completed' ? 100 : Math.min(92, Math.round(6 + 86 * (alarmElapsed - alarmNoticeTime) / (alarmProgressTime - alarmNoticeTime)));
+  const alarmed = alarmPhase === 'new' || alarmPhase === 'generating';
   const [changeoverRecords, setChangeoverRecords] = useState(null);
   const [changeoverError, setChangeoverError] = useState('');
-  const mountedAtRef = useRef(Date.now());
-  const openedAlarmRef = useRef(new Set());
   const [selectedAlarmId, setSelectedAlarmId] = useState(null);
   const [alarmRetry, setAlarmRetry] = useState({});
   const [compact, setCompact] = useState(false);
@@ -460,35 +469,34 @@ export default function DigitalAssistant({ route, alarmPulse }) {
   }, [robotMenuOpen, open]);
 
   useEffect(() => {
-    if (!open || (view !== 'alarms' && view !== 'alarm-report')) return undefined;
-    let live = true;
-    let request;
-    const load = async () => {
-      if (request) return;
-      request = new AbortController();
-      const timeout = window.setTimeout(() => request?.abort(), 5000);
-      try {
-        const rows = await api('/api/ai/alarm-notifications', undefined, request.signal);
-        if (live && Array.isArray(rows)) setAlarmSnapshot({ mode: dataMode, rows });
-      } catch {
-        if (live) setAlarmSnapshot((previous) => ({ mode: dataMode, rows: previous?.mode === dataMode ? previous.rows : [], error: true }));
-      } finally { window.clearTimeout(timeout); request = undefined; }
-    };
-    load();
-    const timer = window.setInterval(load, 2000);
-    return () => { live = false; window.clearInterval(timer); request?.abort(); };
-  }, [open, view, dataMode]);
+    try { localStorage.setItem(alarmQueueKey, JSON.stringify(alarmQueues)); } catch {}
+  }, [alarmQueues]);
+  useEffect(() => {
+    if (!alarmRecords || alarmSnapshot.error) return;
+    const previous = seenAlarms.current.get(dataMode);
+    const next = incomingAlarmReports(alarmRecords, previous);
+    const seen = new Map(previous);
+    for (const row of alarmRecords) seen.set(row.id, row.status);
+    seenAlarms.current.set(dataMode, seen);
+    const available = new Set(alarmRecords.map((row) => row.id));
+    setAlarmQueues((queues) => {
+      const queue = Array.isArray(queues[dataMode]) ? queues[dataMode] : [];
+      if (!next.length && queue.every((id) => available.has(id))) return queues;
+      return { ...queues, [dataMode]: [...next.map((row) => row.id).reverse().filter((id) => !queue.includes(id)), ...queue.filter((id) => available.has(id))] };
+    });
+  }, [alarmRecords, alarmSnapshot?.error, dataMode]);
 
   useEffect(() => {
-    const rows = alarmSnapshot?.mode === dataMode ? alarmSnapshot?.rows : null;
-    if (!rows?.length) return;
-    const fresh = rows.find((row) => row.status === 'completed' && row.report && Date.parse(row.createdAt) > mountedAtRef.current && !openedAlarmRef.current.has(row.id));
-    if (!fresh) return;
-    openedAlarmRef.current.add(fresh.id);
-    setSelectedAlarmId(fresh.id);
-    setOpen(true);
-    setView('alarm-report');
-  }, [alarmSnapshot, dataMode]);
+    if (!alarmId) return;
+    const startedAt = performance.now();
+    setAlarmClock({ id: alarmId, elapsed: 0 });
+    const timer = window.setInterval(() => {
+      const elapsed = Math.min(alarmProgressTime, performance.now() - startedAt);
+      setAlarmClock({ id: alarmId, elapsed });
+      if (elapsed === alarmProgressTime) window.clearInterval(timer);
+    }, 150);
+    return () => window.clearInterval(timer);
+  }, [alarmId]);
 
   const positionKey = compact ? 'compact' : open ? 'panel' : 'launcher';
   const fit = (x, y, width, height) => ({
@@ -503,14 +511,16 @@ export default function DigitalAssistant({ route, alarmPulse }) {
   };
 
   // 朗读整段只用一条 utterance；打断原播报时留一点时间给浏览器清理队列。
-  const cancelSpeech = ({ retry = true } = {}) => {
+  const cancelSpeech = ({ retry = true, onlyIfBusy = false } = {}) => {
     speechSeqRef.current += 1;
     window.clearTimeout(speechTimerRef.current);
     const synth = window.speechSynthesis;
     if (!synth) { setSpeech(null); return; }
     const busy = synth.speaking || synth.pending;
-    try { synth.resume(); } catch {}
-    try { synth.cancel(); } catch {}
+    if (busy || !onlyIfBusy) {
+      try { synth.resume(); } catch {}
+      try { synth.cancel(); } catch {}
+    }
     if (busy && retry) {
       speechTimerRef.current = window.setTimeout(() => {
         try { if (synth.speaking || synth.pending) synth.cancel(); } catch {}
@@ -533,28 +543,19 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     }
   };
 
-  const resolveSpeechVoice = (preferred) => {
-    const list = availableSpeechVoices(window.speechSynthesis);
-    if (preferred) {
-      const found = list.find((voice) => voiceId(voice) === preferred || voice.name === preferred);
-      if (found) return found;
-    }
-    return list[0] || null;
-  };
-
-  const speakReply = (run, { preferredVoice = activeVoice, restart = false, manual = false } = {}) => {
+  const speakReply = (run, { preferredVoice = speechVoice, restart = false, manual = false, immediate = false } = {}) => {
     if (!speechSupported) { showNotice('当前浏览器不支持系统语音播报。'); return; }
     if (!restart && speech?.id === run.id) { toggleSpeechPause(); return; }
     const text = speechText(run.answer);
     if (!text) return;
     const synth = window.speechSynthesis;
     const wasSpeaking = Boolean(synth && (synth.speaking || synth.pending));
-    cancelSpeech({ retry: false });
+    cancelSpeech({ retry: false, onlyIfBusy: immediate });
     const mySeq = speechSeqRef.current;
     setSpeech({ id: run.id, paused: false });
     const start = () => {
       if (mySeq !== speechSeqRef.current) return;
-      const voice = resolveSpeechVoice(preferredVoice);
+      const voice = selectAssistantVoice(availableSpeechVoices(synth), preferredVoice);
       const utterance = new window.SpeechSynthesisUtterance(text);
       if (voice) { utterance.voice = voice; utterance.lang = voice.lang || 'zh-CN'; } else { utterance.lang = 'zh-CN'; }
       utterance.rate = Math.min(1.8, Math.max(0.6, Number(speechSettings.current.rate) || 1.1));
@@ -582,8 +583,42 @@ export default function DigitalAssistant({ route, alarmPulse }) {
       }
     };
     // 用户点击且没有旧播报时直接启动，保留浏览器要求的用户手势。
-    if (manual && !wasSpeaking) start();
+    if (immediate || (manual && !wasSpeaking)) start();
     else speechTimerRef.current = window.setTimeout(start, speechStartDelayMs);
+  };
+
+  const alarmSpeechId = `alarm-notice:${alarmId}`;
+  const speakAlarm = () => speakReply({ id: alarmSpeechId, answer: '告警分析报告已生成，请查看。' }, { immediate: true });
+  useEffect(() => {
+    if (alarmPhase !== 'completed' || !alarmVoice || !speechSupported) return;
+    let live = true;
+    let requested = false;
+    const announce = async () => {
+      if (requested || document.hidden || navigator.userActivation?.hasBeenActive === false) return;
+      requested = true;
+      try {
+        const { granted } = await api('/api/ai/alarm-notifications/claim-speech', { id: alarmId }, AbortSignal.timeout(5000));
+        if (live && granted) speakAlarm();
+      } catch { requested = false; }
+    };
+    void announce();
+    document.addEventListener('visibilitychange', announce);
+    window.addEventListener('pointerdown', announce);
+    window.addEventListener('keydown', announce);
+    return () => {
+      live = false;
+      document.removeEventListener('visibilitychange', announce);
+      window.removeEventListener('pointerdown', announce);
+      window.removeEventListener('keydown', announce);
+    };
+  }, [alarmId, alarmPhase, alarmVoice, speechSupported]);
+
+  const dismissAlarm = (id) => {
+    if (speech?.id === `alarm-notice:${id}`) stopSpeech();
+    setAlarmQueues((queues) => {
+      if (!queues[dataMode]?.includes(id)) return queues;
+      return { ...queues, [dataMode]: queues[dataMode].filter((item) => item !== id) };
+    });
   };
 
   const persistRuns = (update) => {
@@ -1326,7 +1361,6 @@ export default function DigitalAssistant({ route, alarmPulse }) {
   }
   const displayedRuns = runs.filter((run) => conversationOf(run) === conversationId).reverse();
   const conversationRuns = activeRun ? [...displayedRuns, activeRun.run] : displayedRuns;
-  const alarmRecords = alarmSnapshot?.mode === dataMode ? alarmSnapshot?.rows : undefined;
   const selectedAlarm = alarmRecords?.find((record) => record.id === selectedAlarmId);
   const viewingAlarms = view === 'alarms' || view === 'alarm-report';
   useEffect(() => {
@@ -1365,9 +1399,6 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     setAlarmRetry({ id, pending: true });
     try {
       await api('/api/ai/alarm-notifications/retry', { id }, AbortSignal.timeout(5000));
-      setAlarmSnapshot((snapshot) => snapshot?.rows.some((row) => row.id === id && row.status === 'failed') ? {
-        ...snapshot, rows: snapshot.rows.map((row) => row.id === id ? { ...row, status: 'pending' } : row),
-      } : snapshot);
       setAlarmRetry({});
     } catch (error) { setAlarmRetry({ id, error: error.message }); }
   };
@@ -1556,6 +1587,34 @@ export default function DigitalAssistant({ route, alarmPulse }) {
     left: Math.max(8 - panelPosition.left, Math.min(0, window.innerWidth - 248 - panelPosition.left)),
     ...(panelPosition.top < window.innerHeight / 2 && { top: 'calc(100% + 7px)', bottom: 'auto' }),
   } : undefined;
+  const petVisible = open && !compact && !narrow && petBox;
+  const renderAlarmBubble = (anchor, inline = false) => {
+    if (!petAlarm || !alarmPhase) return null;
+    const Icon = alarmPhase === 'completed' ? Check : alarmPhase === 'generating' ? Clock3 : null;
+    const label = { new: '出现告警', generating: '告警报告正在生成', completed: '告警报告已生成', failed: '告警报告生成失败' }[alarmPhase];
+    const width = Math.min(260, window.innerWidth - 24);
+    const style = !inline && anchor ? {
+      left: Math.max(12 - anchor.left, Math.min(anchor.width - width, window.innerWidth - width - 12 - anchor.left)),
+      ...(anchor.top < 165 && { top: 'calc(100% + 8px)', bottom: 'auto' }),
+    } : undefined;
+    return <div className={`ai-alarm-bubble${inline ? ' is-inline' : ''}${!inline && anchor?.top < 165 ? ' is-below' : ''}`}
+      data-phase={alarmPhase} data-ai-ignore style={style} onPointerDown={(event) => event.stopPropagation()}>
+      <button type="button" className="ai-alarm-bubble-main" onClick={() => {
+        if (inspect && !locked) { unlock(); setInspect(false); }
+        dismissAlarm(petAlarm.id);
+        setSelectedAlarmId(petAlarm.id);
+        setAlarmRetry({});
+        openFromRobot('alarm-report');
+      }}>
+        <span className="ai-alarm-bubble-icon" aria-hidden="true" key={alarmPhase}>{Icon ? <Icon size={19} /> : '!'}</span>
+        <span className="ai-alarm-bubble-text" role="status"><strong>{label}{unreadAlarms.length > 1 ? ` · ${unreadAlarms.length} 条未查看` : ''}</strong><small>{petAlarm.alarm.title || '设备告警'}</small></span>
+      </button>
+      {alarmPhase === 'generating' && <progress className="ai-alarm-bubble-progress" aria-label="告警报告生成进度" max={100} value={alarmProgress} />}
+      {alarmPhase === 'completed' && speechSupported && <div className="ai-alarm-bubble-actions">
+        <button type="button" aria-label={speech?.id === alarmSpeechId && !speech.paused ? '暂停告警播报' : '播报告警提醒'} onClick={speakAlarm}>{speech?.id === alarmSpeechId && !speech.paused ? <Pause size={16} /> : <Volume2 size={16} />}</button>
+      </div>}
+    </div>;
+  };
   const panelStyle = {
     '--ai-interface-scale': interfaceScale / interfaceScaleRange.default,
     '--ai-chat-scale': fontSize / defaultFontSize / (interfaceScale / interfaceScaleRange.default),
@@ -1580,6 +1639,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
           if (suppressClick.current) { suppressClick.current = false; return; }
           if (event.detail < 2) setRobotMenuOpen((current) => !current);
         }} onDoubleClick={() => openFromRobot('chat')}><AssistantRobot {...petRobot} follow={robotFollow} state={alarmed ? 'alarm' : 'idle'} gesture={petGesture} size={robotSize} /></button>
+        {!robotMenuOpen && renderAlarmBubble(panelPosition)}
         {robotMenuOpen && <section id={robotMenuId} className="ai-robot-menu" aria-label="机器人快捷设置" style={robotMenuStyle}>
           {renderRobotSize(true)}
           <div className="ai-robot-menu-actions ai-robot-menu-toggles">
@@ -1615,6 +1675,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
             stopSpeech(); stopRecognition(); setListening(false); unlock(); setInspect(false); setCompact(false); setSidebarOverlay(false); setOpen(false);
           }}><X size={20} /></button>
         </header>
+        {!petVisible && renderAlarmBubble(null, true)}
         {!compact && <button type="button" className="ai-resize-handle" aria-label="调整对话框大小" title="拖动调整对话框大小" {...resizeHandlers}><MoveDiagonal size={14} /></button>}
         <div className="ai-workspace">
         {showSidebar && <nav className="ai-sidebar" aria-label="对话侧栏" hidden={view === 'settings'}>
@@ -1678,6 +1739,12 @@ export default function DigitalAssistant({ route, alarmPulse }) {
               <header className="ai-settings-head"><div><h2>播报与音色</h2><p>音色由本机浏览器和系统提供，点一下音色就会用它读一句。</p></div></header>
               <div className="ai-settings-card">
                 <SettingsSwitch label="自动播报回复" hint="回答生成后直接朗读" checked={autoSpeak} onChange={(event) => changeAutoSpeak(event.target.checked)} />
+                <SettingsSwitch label="告警报告语音提醒" hint="报告生成后播报一条简短提醒" checked={alarmVoice} onChange={(event) => {
+                  const enabled = event.target.checked;
+                  setAlarmVoice(enabled);
+                  try { localStorage.setItem(alarmVoiceKey, String(enabled)); } catch {}
+                  if (!enabled && speech?.id === alarmSpeechId) stopSpeech();
+                }} />
                 <SettingsSlider label="播报语速" hint="更改后会重播正在试听的语音；回复从下次播报起生效" min={0.6} max={1.8} step={0.05} value={speechRate} display={`${speechRate.toFixed(2)}×`} onChange={(event) => changeSpeechSetting(speechRateKey, event.target.valueAsNumber)} />
                 <SettingsSlider label="播报音量" min={0} max={1} step={0.05} value={speechVolume} display={`${Math.round(speechVolume * 100)}%`} onChange={(event) => changeSpeechSetting(speechVolumeKey, event.target.valueAsNumber)} />
                 <div className="ai-settings-actions">
@@ -1848,7 +1915,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
               <div className="ai-alarm-page-heading"><h2>告警记录</h2>{alarmRecords && <span>{alarmRecords.length} 条</span>}</div>
               {!alarmRecords ? <p role="status">正在读取告警记录…</p> : !alarmRecords.length && !alarmSnapshot?.error && <p>暂无告警记录</p>}
               {!!alarmRecords?.length && <ul className="ai-alarm-list">
-                {alarmRecords.map((row) => <li key={row.id}><button type="button" onClick={() => { setSelectedAlarmId(row.id); setAlarmRetry({}); showView('alarm-report'); }}>
+                {alarmRecords.map((row) => <li key={row.id}><button type="button" onClick={() => { dismissAlarm(row.id); setSelectedAlarmId(row.id); setAlarmRetry({}); showView('alarm-report'); }}>
                   <div><strong>{row.alarm.title || '设备告警'}</strong><small>{timeLabel(row.alarm.time || row.createdAt)} · {row.resolvedAt ? '已恢复' : '未恢复'}</small></div>
                   <span data-status={row.status}>{reportStatuses[row.status] || '等待分析'}</span><ChevronRight size={16} />
                 </button></li>)}
@@ -1861,7 +1928,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
               {selectedAlarm.alarm.detail && <section className="ai-alarm-evidence"><h3>告警依据</h3><p>{selectedAlarm.alarm.detail}</p></section>}
               <section className="ai-alarm-analysis" aria-label="分析与建议">
                 <h3>分析与建议</h3>
-                {selectedAlarm.status === 'completed' ? (selectedAlarm.report ? <AlarmReportView report={selectedAlarm.report} resolvedAt={selectedAlarm.resolvedAt} /> : <ReportText text={selectedAlarm.answer} />) : selectedAlarm.status === 'failed' ? <>
+                {selectedAlarm.id === alarmId && alarmed ? <p role="status">告警报告正在生成…</p> : selectedAlarm.status === 'completed' ? (selectedAlarm.report ? <AlarmReportView report={selectedAlarm.report} resolvedAt={selectedAlarm.resolvedAt} /> : <ReportText text={selectedAlarm.answer} />) : selectedAlarm.status === 'failed' ? <>
                   <p role="status">分析未完成{selectedAlarm.error && '：' + selectedAlarm.error}</p>
                   <button className="ai-alarm-back" type="button" disabled={alarmRetry.pending} onClick={() => retryAlarmAnalysis(selectedAlarm.id)}>重试分析</button>
                   {alarmRetry.id === selectedAlarm.id && alarmRetry.error && <p role="alert">{alarmRetry.error}</p>}
@@ -1876,7 +1943,7 @@ export default function DigitalAssistant({ route, alarmPulse }) {
 
     </aside>
 
-    {open && !compact && !narrow && petBox && <div className="digital-assistant ai-robot-pet" style={{left: petBox.left, top: petBox.top, width: petBox.width, height: petBox.height, right: 'auto', bottom: 'auto', '--ai-robot-size': petBox.width + 'px'}} onPointerDown={petPointerDown} onPointerMove={petPointerMove} onPointerUp={petPointerUp} onPointerCancel={petPointerUp}><button type="button" className="ai-robot-launch" aria-label="鸿眸机器人" title="拖动移动 · 单击收起对话"><AssistantRobot {...petRobot} follow={robotFollow} state={alarmed ? 'alarm' : 'idle'} gesture={petGesture} size={petBox.width} /></button></div>}
+    {petVisible && <div className="digital-assistant ai-robot-pet" style={{left: petBox.left, top: petBox.top, width: petBox.width, height: petBox.height, right: 'auto', bottom: 'auto', '--ai-robot-size': petBox.width + 'px'}} onPointerDown={petPointerDown} onPointerMove={petPointerMove} onPointerUp={petPointerUp} onPointerCancel={petPointerUp}><button type="button" className="ai-robot-launch" aria-label="鸿眸机器人" title="拖动移动 · 单击收起对话"><AssistantRobot {...petRobot} follow={robotFollow} state={alarmed ? 'alarm' : 'idle'} gesture={petGesture} size={petBox.width} /></button>{renderAlarmBubble(petBox)}</div>}
     {inspect && !locked && <button className="ai-pick-cancel" data-ai-ignore onClick={() => {
       unlock(); setInspect(false); setCompact(false); setOpen(true);
     }}>点击页面内容提问 · 退出点选（Esc）</button>}

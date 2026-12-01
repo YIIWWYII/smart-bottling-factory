@@ -13,7 +13,9 @@ export function productionReports(trace=[]){
  });
 }
 
-export function unseenAlarm(rows,seen){
- if(seen===null)return null;
- return rows.find(row=>!seen.has(row.id)&&!row.resolvedAt)||null;
+export function incomingAlarmReports(rows,previous){
+ const pending=row=>row.status==='pending'||row.status==='analyzing';
+ return rows.filter(row=>previous
+  ? !previous.has(row.id)||(previous.get(row.id)==='failed'&&row.status!=='failed')
+  : pending(row)).reverse();
 }

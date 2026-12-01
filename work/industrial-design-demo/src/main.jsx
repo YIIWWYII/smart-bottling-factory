@@ -41,22 +41,38 @@ const addressHelp='请输入电脑 IP 或完整的网址，包含平台端口。
 function PlatformAddressButton({colorMode}){
   const [open,setOpen]=useState(false);
   const [addresses,setAddresses]=useState(null);
-  const [address,setAddress]=useState(location.origin);
+  const [addressOverride,setAddressOverride]=useState(null);
   const [message,setMessage]=useState('');
   const input=useRef(null);
   const addressScore=item=>(/wlan|wi-?fi|无线/i.test(item.name)?3:/以太网|ethernet/i.test(item.name)?2:0)+(/^https?:\/\/192\.168\./.test(item.origin)?2:0);
   useEffect(()=>{
-    const controller=new AbortController();
-    fetch('/api/platform/addresses',{signal:controller.signal}).then(response=>{
-      if(!response.ok)throw Error();
-      return response.json();
-    }).then(items=>{
-      if(controller.signal.aborted)return;
-      setAddresses(items);
-      setAddress(value=>value===location.origin?(items.filter(item=>!virtualAdapter.test(item.name)).sort((a,b)=>addressScore(b)-addressScore(a))[0]?.origin||value):value);
-    }).catch(()=>{if(!controller.signal.aborted)setAddresses([]);});
-    return()=>controller.abort();
+    let pending;
+    const refresh=async()=>{
+      pending?.abort();
+      const controller=new AbortController();
+      pending=controller;
+      try{
+        const response=await fetch('/api/platform/addresses',{signal:controller.signal,cache:'no-store'});
+        if(!response.ok)throw Error();
+        const items=await response.json();
+        if(!controller.signal.aborted)setAddresses(items);
+      }catch{
+        if(!controller.signal.aborted)setAddresses([]);
+      }
+    };
+    refresh();
+    const timer=window.setInterval(refresh,5000);
+    window.addEventListener('online',refresh);
+    return()=>{
+      pending?.abort();
+      window.clearInterval(timer);
+      window.removeEventListener('online',refresh);
+    };
   },[open]);
+  const lan=(addresses??[]).filter(item=>!virtualAdapter.test(item.name)).sort((a,b)=>addressScore(b)-addressScore(a));
+  const primary=lan[0];
+  const other=addresses?.filter(item=>virtualAdapter.test(item.name))??[];
+  const address=addressOverride??primary?.origin??location.origin;
   const getAddress=()=>{
     const value=address.trim();
     const host=/^\d{1,3}(?:\.\d{1,3}){3}$/.test(value)?`${value}${location.port?`:${location.port}`:''}`:value;
@@ -71,17 +87,16 @@ function PlatformAddressButton({colorMode}){
     catch{
       const field=input.current;
       if(!field)return;
-      setAddress(target);
       field.value=target;
       field.focus();field.select();
-      setMessage(document.execCommand('copy')?'地址已复制。':'地址已选中，请手动复制。');
+      const copied=document.execCommand('copy');
+      if(copied)field.value=address;
+      else if(target!==address)setAddressOverride(target);
+      setMessage(copied?'地址已复制。':'地址已选中，请手动复制。');
     }
   };
-  const lan=(addresses?.filter(item=>!virtualAdapter.test(item.name))??[]).slice().sort((a,b)=>addressScore(b)-addressScore(a));
-  const primary=lan[0];
-  const other=addresses?.filter(item=>virtualAdapter.test(item.name))??[];
-  const select=origin=>{setAddress(origin);setMessage('');};
-  return <><button type="button" className="platform-address-button" aria-label="平台地址" title="平台地址" onClick={()=>{setAddress(primary?.origin||location.origin);setMessage('');setOpen(true);}}><Network size={17}/><span>平台地址</span>{primary&&<code className="platform-address-inline">{primary.origin.replace(/^https?:\/\//,'')}</code>}</button>
+  const select=origin=>{setAddressOverride(origin===primary?.origin?null:origin);setMessage('');};
+  return <><button type="button" className="platform-address-button" aria-label="平台地址" title="平台地址" onClick={()=>{setAddressOverride(null);setMessage('');setOpen(true);}}><Network size={17}/><span>平台地址</span>{primary&&<code className="platform-address-inline">{primary.origin.replace(/^https?:\/\//,'')}</code>}</button>
     {open&&<Modal title="平台地址" className={`platform-address-modal address-${colorMode}`} onClose={()=>setOpen(false)}>
       <section className="platform-lan-panel" aria-label="现场连接">
         <strong>现场连接</strong>
@@ -91,7 +106,7 @@ function PlatformAddressButton({colorMode}){
       <p className="platform-current">当前网页 <code>{location.origin}</code>{/^(localhost|127\.|\[::1\])/.test(location.hostname)&&<span>仅本机</span>}</p>
       {other.length>0&&<details className="platform-other-addresses"><summary>虚拟网卡地址</summary><p>用于这台电脑里的虚拟网络，现场其他设备通常不用。</p><ul>{other.map(({name,origin})=><li key={origin}><button type="button" aria-pressed={address===origin} onClick={()=>select(origin)}><code>{origin}</code><span>{name}</span></button></li>)}</ul></details>}
       <form onSubmit={event=>{event.preventDefault();try{location.assign(new URL(`${location.pathname}${location.search}${location.hash}`,getAddress()).href);}catch{setMessage(addressHelp);}}}>
-        <label>要打开或复制的地址<input ref={input} value={address} onChange={event=>{setAddress(event.target.value);setMessage('');}} inputMode="url" autoComplete="off" spellCheck={false} required/></label>
+        <label>要打开或复制的地址<input ref={input} value={address} onChange={event=>{setAddressOverride(event.target.value);setMessage('');}} inputMode="url" autoComplete="off" spellCheck={false} required/></label>
         <div className="platform-address-actions"><button type="button" onClick={copyAddress}>复制地址</button><button type="submit">打开地址</button></div>
         <p role="status" className="platform-address-status">{message}</p>
       </form>
@@ -100,7 +115,7 @@ function PlatformAddressButton({colorMode}){
 function App(){
   const {ops,error,refresh}=useTwin();
   const alerts=ops?.alerts||[];
-  const [alarmPulse,setAlarmPulse]=useState(null);
+  const [alarmSnapshot,setAlarmSnapshot]=useState(null);
   const [view,setView]=useState(readView),[toast,setToast]=useState(''),[time,setTime]=useState(new Date().toLocaleTimeString('zh-CN',{hour12:false}));
   const [colorMode,setColorMode]=useState(()=>localStorage.getItem('bottleworks-color-mode')||'light');
   useEffect(()=>{localStorage.setItem('bottleworks-color-mode',colorMode);},[colorMode]);
@@ -150,6 +165,6 @@ function App(){
     if(route==='display')sessionStorage.removeItem('display-view');
   },[route]);
   if(!ops)return <main className="source-overview" aria-live="polite"><h1>{error?'暂时无法连接服务器':'正在连接数据服务'}</h1><p>{error?'请确认电脑服务已启动，设备与电脑处于同一网络。':'读取数据模式与产线状态…'}</p>{error&&<><p>当前地址：{location.origin}</p><button className="primary" onClick={refresh}>重新连接</button> <PlatformAddressButton colorMode={colorMode}/></>}</main>;
-  return <div className={`demo-shell theme-${route}`} data-color-mode={colorMode}><nav className="demo-nav" aria-label="主要功能"><a className="app-wordmark" href="#display"><span className="wordmark-symbol">B<span>╱</span></span><span className="app-wordmark-copy"><strong>鸿眸瓶安</strong><small>AI驱动的智慧工厂协同系统</small></span></a><div className="demo-nav-pages">{routes.map(({id,label,icon:Icon})=><a key={id} href={`#${id}`} aria-current={route===id?'page':undefined} className={route===id?'active':''}><Icon size={14}/>{label}</a>)}</div><span className="demo-source"><AlarmNotifications onAlarm={setAlarmPulse}/><PlatformAddressButton colorMode={colorMode}/><i/><DataModeSelector colorMode={colorMode}/><span className="ex-theme-switch global-theme-switch" role="group" aria-label="显示主题"><button aria-pressed={colorMode==='light'} onClick={()=>setColorMode('light')}><Sun size={16}/><span>白昼</span></button><button aria-pressed={colorMode==='dark'} onClick={()=>setColorMode('dark')}><Moon size={16}/><span>黑夜</span></button></span></span></nav>{route==='display'?<Display time={time} pageView={view} onViewChange={publishView}/>:route==='station'?<Station notify={notify} pageView={view} onViewChange={publishView}/>:<Admin notify={notify}/>}<DigitalAssistant route={route} alarmPulse={alarmPulse}/><Toast message={toast}/></div>;
+  return <div className={`demo-shell theme-${route}`} data-color-mode={colorMode}><nav className="demo-nav" aria-label="主要功能"><a className="app-wordmark" href="#display"><span className="wordmark-symbol">B<span>╱</span></span><span className="app-wordmark-copy"><strong>鸿眸瓶安</strong><small>AI驱动的智慧工厂协同系统</small></span></a><div className="demo-nav-pages">{routes.map(({id,label,icon:Icon})=><a key={id} href={`#${id}`} aria-current={route===id?'page':undefined} className={route===id?'active':''}><Icon size={14}/>{label}</a>)}</div><span className="demo-source"><AlarmNotifications onSnapshot={setAlarmSnapshot}/><PlatformAddressButton colorMode={colorMode}/><i/><DataModeSelector colorMode={colorMode}/><span className="ex-theme-switch global-theme-switch" role="group" aria-label="显示主题"><button aria-label="白昼" title="白昼" aria-pressed={colorMode==='light'} onClick={()=>setColorMode('light')}><Sun size={16}/><span>白昼</span></button><button aria-label="黑夜" title="黑夜" aria-pressed={colorMode==='dark'} onClick={()=>setColorMode('dark')}><Moon size={16}/><span>黑夜</span></button></span></span></nav>{route==='display'?<Display time={time} pageView={view} onViewChange={publishView}/>:route==='station'?<Station notify={notify} pageView={view} onViewChange={publishView}/>:<Admin notify={notify}/>}<DigitalAssistant route={route} alarmSnapshot={alarmSnapshot}/><Toast message={toast}/></div>;
 }
 createRoot(document.getElementById('root')).render(<TwinProvider><App/></TwinProvider>);

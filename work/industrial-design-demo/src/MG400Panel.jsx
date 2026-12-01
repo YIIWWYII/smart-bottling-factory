@@ -226,8 +226,10 @@ export default function MG400Panel({asset=null,onStatus,showVisual=true,stationM
    </div>
   </div></section>
   {error&&<p role="alert">{error}</p>}{!error&&status?.error&&<p role="alert">{status.error}</p>}{message&&<p role="status">{message}</p>}{changeover&&<Modal className="mg400-changeover-modal" eyebrow="瓶型识别结果" title="确认换品" onClose={cancelChangeover}><div className="mg400-changeover-sheet"><dl className="robot-recognition-facts"><div><dt>识别品类</dt><dd>{changeover.product} · 置信度 {Number(changeover.confidence||0).toFixed(2)}</dd></div><div><dt>当前轨迹</dt><dd>{changeover.currentProduct}</dd></div></dl><p>识别结果与当前轨迹不一致，需要切换到 <strong>{changeover.projectName}</strong> 后再继续生产。确认后才执行切换。</p><div className="robot-recognition-confirm"><button type="button" onClick={cancelChangeover}>保持现状</button><button type="button" className="mg400-command-primary" onClick={confirmChangeover}>确认换品</button></div></div></Modal>}{stationSettings&&<Modal className="mg400-settings-modal" title={stationSettings==='trajectory'?'轨迹工程':'通信与协议'} onClose={()=>setStationSettings(null)}>
-   <div className="mg400-settings-sheet">
-    <div className="mg400-panel mg400-settings-content"><MG400ConfigFiles key={stationSettings} scope={stationSettings==='trajectory'?'trajectory':'connection'} canConfigure={canConfigure} connected={status?.connected} robotStatus={status} onSaved={onConfigSaved}/></div>
+   <div className="mg400-settings-scroll">
+    <div className="mg400-settings-sheet">
+     <div className="mg400-panel mg400-settings-content"><MG400ConfigFiles key={stationSettings} scope={stationSettings==='trajectory'?'trajectory':'connection'} canConfigure={canConfigure} connected={status?.connected} robotStatus={status} onSaved={onConfigSaved}/></div>
+    </div>
    </div>
   </Modal>}{confirmation}
  </section>;

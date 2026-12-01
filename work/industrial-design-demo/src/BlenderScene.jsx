@@ -92,16 +92,14 @@ export default function BlenderScene({stationFraming=false,hideLoadingRobot=fals
  const activeLinks=(twin?.safetyCases||[]).map(linkageInfo).filter(s=>s&&s.action&&s.phase!=='resolved'&&(!device||deviceCodes[s.stageIndex]===device));
  const loadingModelRevision=JSON.stringify((sceneAssets||twin?.ops?.assets||[]).filter(a=>loadingRobotPreview?a.stageIndex===0&&isTeachingRobotAsset(a):a.code===loadingAssetCode).map(a=>[a.modelUrl,a.mg400Mapping,...(loadingRobotPreview?[a.enabled,a.placement]:[])]));
  const lineProductId=useSyncExternalStore(subscribeLineProduct,getLineProduct,()=>null);
- const host=useRef(),state=useRef({paused,onDeviceSelect}),reset=useRef(()=>{}),setLens=useRef(()=>{});
- const [lens,showLens]=useState(null);
+ const host=useRef(),state=useRef({paused,onDeviceSelect}),reset=useRef(()=>{});
  const [status,setStatus]=useState('loading'),[running,setRunning]=useState(true),[retry,setRetry]=useState(0);
  deviceStates=deviceStates||twin?.states||[];
  state.current={logistics:twin?.logistics,materialFlow:twin?.materialFlow,product:(lineProductId&&twin?.ops?.products?.find(p=>p.id===lineProductId))||twin?.ops?.products?.find(p=>p.id==='yibao'&&p.enabled)||productionProduct(twin),onAssetSelect,editAssetId,onPlacementChange,transformMode,assets:sceneAssets||twin?.ops?.assets||[],protocol:twin?.ops?.protocol,safetyCases:twin?.safetyCases||[],controls:twin?.ops?.controls||{},paused:paused||!running,onDeviceSelect,selected,autoFocus,deviceStates,onTwinSelect};
  useEffect(()=>{
   if(!variant)return;
   const el=host.current;el.dataset.sceneVariant=variant;delete el.dataset.model;let disposed=false,raf,renderer,controls,environment,root,mixer,resize,visibilityObserver;
-  let contactTexture,aisleLens=null;const roof=[],eyeLocal=new THREE.Vector3();
-  showLens(null);
+  let contactTexture;
   let inViewport=true,mechanics,loadingZone,bottleModels,loadingRobotModel,applyLoadingRobot;
   let alarmIndicators,facilities,placedAssets,downstream;
   const geometries=new Set(),materials=new Set(),beltUniforms=[],actions=[],deviceMeshes=[],deviceAnchors=[],products=[];
@@ -118,7 +116,6 @@ export default function BlenderScene({stationFraming=false,hideLoadingRobot=fals
   if(stationFraming&&daylight)el.style.background='radial-gradient(ellipse at 52% 30%, #f6faf9 0%, #e0e8e7 58%, #c3cfd0 100%)';
   renderer.domElement.setAttribute('aria-label',device?'Blender 设备交互模型':'Blender 完整产线交互模型');el.appendChild(renderer.domElement);
    const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(device?36:38,1,.05,400);
-  const coverTarget=new THREE.Vector3();
   const pmrem=new THREE.PMREMGenerator(renderer),room=new RoomEnvironment();if(daylight){
    // The long highlights come from the overhead strips; tall sheets approximate the clerestory.
    const panel=(x,y,z,w,h,value)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(...value),side:THREE.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);room.add(m);};
@@ -147,7 +144,7 @@ export default function BlenderScene({stationFraming=false,hideLoadingRobot=fals
   const contextLost=e=>{e.preventDefault();setStatus('error');};renderer.domElement.addEventListener('webglcontextlost',contextLost);
   assetsReady.then(([gltf,data,auxiliary,loader])=>{
    if(disposed)return;
-   dirty=true;root=gltf.scene.clone(true);root.traverse(o=>{if(o.name.startsWith('CELL__Roof__')){o.visible=false;roof.push(o);}});if((!device||device==='wash')&&!hideLoadingRobot)createLoadingTable(root);downstream=createDownstream(root,loader);installVisionCameras(root);el.dataset.visionCameraCount=String(root.getObjectByName('Asset_vision')?.children.filter(o=>o.name.startsWith('VisionRig_')).length||0);
+   dirty=true;root=gltf.scene.clone(true);if((!device||device==='wash')&&!hideLoadingRobot)createLoadingTable(root);downstream=createDownstream(root,loader);installVisionCameras(root);el.dataset.visionCameraCount=String(root.getObjectByName('Asset_vision')?.children.filter(o=>o.name.startsWith('VisionRig_')).length||0);
    if(loadingRobotPreview){
     createPreprocessCameraModel(root);el.dataset.preprocessCameraModel='ready';
     el.dataset.loadingTable='ready';el.dataset.loadingRobotUrl=loadingAsset?.modelUrl||'';el.dataset.loadingRobotState=loader?'binding':loadingAsset?.modelUrl?'unavailable':'empty';
@@ -191,17 +188,19 @@ clonedMaterials.set(m,c);materials.add(c);}return clonedMaterials.get(m);};o.mat
    mechanics=createDeviceMechanics(root);for(const o of mechanics.preserve)animated.add(o);
    for(const m of batchStatic(root,animated,daylight))materials.add(m);loadingZone=loadingRobotPreview?null:createLoadingZone(root.getObjectByName('Asset_wash'),loader,loadingAsset?.mg400Mapping);if(loadingZone){loadingZone.zone.traverse(o=>{if(o.isMesh)for(const m of [o.material].flat())materials.add(m);});if(equipmentBounds)equipmentBounds.expandByObject(loadingZone.zone);}
    bottleModels=productionBottles([...products.filter(p=>!['robot','agv','warehouse'].includes(p.code)).map(p=>({object:p.object,height:.34})),...(loadingZone?.bottleTargets||[]),...downstream.bottleTargets],text=>{el.dataset.productModel=text;dirty=true;});
-   root.traverse(o=>{if(o.isMesh){if(unbatched.has(o))o.geometry=o.geometry.clone();geometries.add(o.geometry);o.castShadow=!o.material.transparent&&!roof.includes(o);o.receiveShadow=!o.material.transparent;}});
+   root.traverse(o=>{if(o.isMesh){if(unbatched.has(o))o.geometry=o.geometry.clone();geometries.add(o.geometry);o.castShadow=!o.material.transparent;o.receiveShadow=!o.material.transparent;}});
    const bounds=equipmentBounds||new THREE.Box3().setFromObject(root),center=bounds.getCenter(new THREE.Vector3()),extent=bounds.getSize(new THREE.Vector3());
    el.dataset.bounds=JSON.stringify({size:extent.toArray(),center:center.toArray()});
    // Frame production equipment rather than the surrounding floor and walls.
-   const overviewBounds=new THREE.Box3();
+   const overviewBounds=new THREE.Box3(),productionBounds=[];
    if(!device){
-    for(const code of deviceCodes){const asset=root.getObjectByName('Asset_'+code);if(asset)overviewBounds.expandByObject(asset);}
+    for(const code of deviceCodes){const asset=root.getObjectByName('Asset_'+code);if(asset){const box=new THREE.Box3().setFromObject(asset);overviewBounds.union(box);if(code!=='agv'&&code!=='warehouse')productionBounds.push(box);}}
     for(const name of ['LoadingZone','LoadingRobotTable']){const asset=root.getObjectByName(name);if(asset)overviewBounds.expandByObject(asset);}
    }
-   const overviewSize=overviewBounds.isEmpty()?extent:overviewBounds.getSize(new THREE.Vector3());
-   coverTarget.copy(overviewBounds.isEmpty()?center:overviewBounds.getCenter(new THREE.Vector3())).sub(center);
+   if(overviewBounds.isEmpty())overviewBounds.copy(bounds);
+   const coverTarget=overviewBounds.getCenter(new THREE.Vector3());
+   const frontLine=daylight&&!device&&showMarkers;
+   const frontTarget=new THREE.Vector3(coverTarget.x,2.05,.4);
    const wrapper=new THREE.Group();wrapper.add(root);wrapper.position.copy(center).negate();scene.add(wrapper);placedAssets=createSceneAssets(root,device,deviceCodes,scene,camera,renderer,controls,p=>state.current.onPlacementChange?.(p),id=>state.current.onAssetSelect?.(id));
    if(device){const groundGeometry=new THREE.PlaneGeometry(extent.length()*2.2,extent.length()*2.2);const groundMaterial=new THREE.ShadowMaterial({color:0x091426,opacity:.28});const ground=new THREE.Mesh(groundGeometry,groundMaterial);ground.rotation.x=-Math.PI/2;ground.position.y=-extent.y/2-.01;ground.receiveShadow=true;scene.add(ground);geometries.add(groundGeometry);materials.add(groundMaterial);}
 
@@ -226,24 +225,19 @@ clonedMaterials.set(m,c);materials.add(c);}return clonedMaterials.get(m);};o.mat
    for(const a of deviceAnchors){const m=new THREE.Mesh(contactPlane,contactMat);m.rotation.x=-Math.PI/2;m.position.set(a.local.x,.013,a.local.z);m.scale.set(a.size.x*1.14,a.size.z*1.17,1);m.raycast=()=>{};a.asset.add(m);}
    }
 
-   const fit=()=>{if(aisleLens){
-    const asset=root.getObjectByName('Asset_'+aisleLens);
-    if(asset){const target=asset.localToWorld(new THREE.Vector3(0,aisleLens==='filler'?1.84:1.49,.10));
-     camera.fov=aisleLens==='filler'?55:38;const tan=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
-     const distance=Math.max(aisleLens==='filler'?2.05:1.74,1.98/camera.aspect)/tan+.58;
-     sun.target.position.copy(target);sun.position.copy(target).add(keyOffset);Object.assign(sun.shadow.camera,{left:-4.5,right:4.5,top:4.5,bottom:-4.5});sun.shadow.camera.updateProjectionMatrix();renderer.shadowMap.needsUpdate=true;
-     controls.maxPolarAngle=Math.PI*.54;controls.target.copy(target);camera.zoom=1;
-     camera.position.copy(target).addScaledVector((aisleLens==='filler'?new THREE.Vector3(.58,.35,1):new THREE.Vector3(-.44,-.048,1)).normalize(),distance);
-     camera.updateProjectionMatrix();controls.update();dirty=true;return;}
-   }if(daylight&&!device){camera.fov=38;sun.target.position.set(0,0,0);sun.position.copy(keyOffset);Object.assign(sun.shadow.camera,{left:-24,right:24,top:24,bottom:-24});sun.shadow.camera.updateProjectionMatrix();renderer.shadowMap.needsUpdate=true;}controls.maxPolarAngle=Math.PI*.48;if(!device){
-    camera.zoom=1;const direction=(daylight?new THREE.Vector3(6,20,32):new THREE.Vector3(7,24,32)).normalize();
+   const fit=()=>{if(!device){
+     camera.zoom=1;const closeOverview=frontLine&&camera.aspect>=1.35&&productionBounds.length>0;
+     const target=closeOverview?frontTarget:coverTarget;
+     const direction=(frontLine?new THREE.Vector3(0,10,28):daylight?new THREE.Vector3(6,20,32):new THREE.Vector3(7,24,32)).normalize();
     camera.position.copy(direction);camera.lookAt(0,0,0);camera.updateMatrixWorld(true);
     const rotation=camera.quaternion.clone().invert(),tanY=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));let distance=0;
-    for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1]){
-     const corner=new THREE.Vector3(x*overviewSize.x/2,y*overviewSize.y/2,z*overviewSize.z/2).applyQuaternion(rotation);
-     distance=Math.max(distance,corner.z+Math.abs(corner.x)/(tanY*camera.aspect*.88),corner.z+Math.abs(corner.y)/(tanY*.88));
-    }
-    camera.position.copy(coverTarget).add(direction.multiplyScalar(distance*(daylight?1.04:1)));controls.target.copy(coverTarget);camera.updateProjectionMatrix();controls.update();return;
+     // At desktop widths, compose around the process line. Narrow views still fit every station.
+     const framingBounds=closeOverview?productionBounds:[overviewBounds],fill=closeOverview?.96:.88;
+     for(const box of framingBounds)for(const x of ['min','max'])for(const y of ['min','max'])for(const z of ['min','max']){
+      const corner=new THREE.Vector3(box[x].x,box[y].y,box[z].z).sub(target).applyQuaternion(rotation);
+      distance=Math.max(distance,corner.z+Math.abs(corner.x)/(tanY*camera.aspect*fill),corner.z+Math.abs(corner.y)/(tanY*fill));
+     }
+     controls.target.copy(target).sub(center);camera.position.copy(controls.target).addScaledVector(direction,distance*(daylight&&!closeOverview?1.04:1));camera.updateProjectionMatrix();controls.update();return;
    }if(stationFraming){
     const direction=new THREE.Vector3(device==='wash'?.3:.1,device==='wash'?.3:.14,1.8).normalize();
     camera.position.copy(direction);camera.lookAt(0,0,0);camera.updateMatrixWorld(true);
@@ -261,7 +255,7 @@ clonedMaterials.set(m,c);materials.add(c);}return clonedMaterials.get(m);};o.mat
     const distance=Math.max(horizontalDistance,verticalDistance*(loadingRobotPreview ? .77 : 1));
     camera.position.copy(framingCenter).add(direction.multiplyScalar(distance));controls.target.copy(framingCenter);controls.update();return;
    }const radius=extent.length()*.5;const angle=THREE.MathUtils.degToRad(camera.fov/2);const distance=radius/Math.sin(Math.min(angle,Math.atan(Math.tan(angle)*camera.aspect)))*(device ? .83 : camera.aspect<1 ? 1.05 : .9);camera.position.copy(new THREE.Vector3(device?.25:1.15,device?.22:1.05,device?1.8:1.3).normalize().multiplyScalar(distance));controls.target.set(0,0,0);controls.update();};
-   viewportFit=fit;setLens.current=code=>{aisleLens=code;showLens(code);focusGoal=null;userMoved=false;fit();};reset.current=()=>setLens.current(null);fit();setStatus('ready');el.dataset.model=device||'hall';el.dataset.motionTracks=String(animated.size);
+   viewportFit=fit;reset.current=()=>{focusGoal=null;userMoved=false;fit();};fit();setStatus('ready');el.dataset.model=device||'hall';el.dataset.motionTracks=String(animated.size);
   }).catch(e=>{if(!disposed){console.error('Blender model load:',e);setStatus('error');}});
   const clock=new THREE.Clock();let statsAt=0,shadowAt=-1,boxAt=-1,frames=0,frameMs=0,markerAt=-1;
   const render=()=>{if(disposed)return;raf=requestAnimationFrame(render);const elapsed=clock.getDelta();if(document.hidden||!inViewport||el.closest("[hidden]")||!el.clientWidth||!el.clientHeight){return;}const interval=1/Math.min(renderingProfile.fps,softwareGPU?24:60);if(clock.elapsedTime<nextFrame)return;nextFrame+=interval;if(nextFrame<=clock.elapsedTime)nextFrame=clock.elapsedTime+interval;const snapshot=state.current;
@@ -304,7 +298,7 @@ clonedMaterials.set(m,c);materials.add(c);}return clonedMaterials.get(m);};o.mat
     }
     const anchor=deviceAnchors.find(a=>a.code===selectedCode);
     const focusKey=current.autoFocus?selectedCode:null;
-    if(focusKey!==lastFocus){lastFocus=focusKey;if(anchor&&current.autoFocus&&!aisleLens){const target=anchor.asset.localToWorld(anchor.local.clone());const d=Math.max(5,anchor.size.length()*1.65);focusGoal={target,position:target.clone().add(new THREE.Vector3(1,.85,1.25).normalize().multiplyScalar(d))};}}
+    if(focusKey!==lastFocus){lastFocus=focusKey;if(anchor&&current.autoFocus){const target=anchor.asset.localToWorld(anchor.local.clone());const d=Math.max(5,anchor.size.length()*1.65);focusGoal={target,position:target.clone().add(new THREE.Vector3(1,.85,1.25).normalize().multiplyScalar(d))};}}
     if(focusGoal){const t=window.matchMedia('(prefers-reduced-motion: reduce)').matches?1:1-Math.exp(-delta*5);camera.position.lerp(focusGoal.position,t);controls.target.lerp(focusGoal.target,t);if(camera.position.distanceTo(focusGoal.position)<.02)focusGoal=null;}
     const selectionBox=root.userData.selectionBox;selectionBox.visible=!!anchor;if(anchor&&(look!==el.dataset.boxLook||clock.elapsedTime-boxAt>.15)){selectionBox.box.setFromObject(anchor.asset).expandByScalar(.12);boxAt=clock.elapsedTime;el.dataset.boxLook=look;}
     if(clock.elapsedTime-markerAt>1/30){markerAt=clock.elapsedTime;for(const a of deviceAnchors){const i=deviceCodes.indexOf(a.code),marker=markerRefs.current[i];if(!marker)continue;const pos=a.asset.localToWorld(a.local.clone());pos.y+=a.size.y*.6;pos.project(camera);marker.style.left=((pos.x+1)*.5*el.clientWidth)+'px';marker.style.top=((-pos.y+1)*.5*el.clientHeight)+'px';marker.style.visibility=pos.z>1||pos.z< -1||Math.abs(pos.x)>.95||Math.abs(pos.y)>.85?'hidden':'visible';}}
@@ -314,18 +308,18 @@ clonedMaterials.set(m,c);materials.add(c);}return clonedMaterials.get(m);};o.mat
    const washState=state.current.deviceStates[0],washFeedback={'PT-WASH-01:washFlow':washState?.measurements?.washFlow??(flow?state.current.controls['PT-WASH-01:washFlow']:0),'PT-AIR-01:airFlow':washState?.measurements?.airFlow??(flow?state.current.controls['PT-AIR-01:airFlow']:0),'PT-WASH-01:runState':washActive?'RUNNING':'PAUSED','PT-AIR-01:runState':washActive?'RUNNING':'PAUSED'};
    const washEffects=mechanics?.update(delta,{...state.current.controls,...washFeedback,__washPhase:washPhase},code=>code==='wash'&&washActive?!state.current.paused:processes(code)&&stationCanAnimate(state.current.deviceStates?.[deviceCodes.indexOf(code)],state.current.paused));
    el.dataset.mechanismState=JSON.stringify(washEffects);
-   controls.update();for(const c of state.current.safetyCases){const info=linkageInfo(c),label=linkageRefs.current[c.id];if(!label||!info)continue;const p=facilities?.project(info.facility,camera);if(!p)continue;label.style.left=Math.max(8,Math.min(el.clientWidth-250,(p.x+1)*.5*el.clientWidth+16))+'px';label.style.top=Math.max(8,Math.min(el.clientHeight-110,(-p.y+1)*.5*el.clientHeight-90))+'px';label.style.visibility=p.z>1||p.z< -1?'hidden':'visible';}if(roof.length){const under=!!aisleLens&&root.worldToLocal(eyeLocal.copy(camera.position)).y<4.43;for(const o of roof)o.visible=under;}
+   controls.update();for(const c of state.current.safetyCases){const info=linkageInfo(c),label=linkageRefs.current[c.id];if(!label||!info)continue;const p=facilities?.project(info.facility,camera);if(!p)continue;label.style.left=Math.max(8,Math.min(el.clientWidth-250,(p.x+1)*.5*el.clientWidth+16))+'px';label.style.top=Math.max(8,Math.min(el.clientHeight-110,(-p.y+1)*.5*el.clientHeight-90))+'px';label.style.visibility=p.z>1||p.z< -1?'hidden':'visible';}
    const renderStart=performance.now();if(shadowAt<0||changed||((moving||effects)&&clock.elapsedTime-shadowAt>.25)){renderer.shadowMap.needsUpdate=true;shadowAt=clock.elapsedTime;}if(el.clientWidth&&el.clientHeight)renderer.render(scene,camera);if(clock.elapsedTime-statsAt>1){statsAt=clock.elapsedTime;el.dataset.renderMs=(performance.now()-renderStart).toFixed(1);el.dataset.fps=String(Math.round(frames/Math.max(frameMs,.001)));frames=0;frameMs=0;el.dataset.pixelRatio=String(pixelRatio);el.dataset.motionTime=String(mixer?.time||0);el.dataset.productCount=String(products.length);el.dataset.productPositions=JSON.stringify(products.slice(0,5).map(p=>({id:p.object.userData.productTwin.id,position:p.object.position.toArray(),visible:p.object.visible,screen:p.object.getWorldPosition(new THREE.Vector3()).project(camera).toArray()})));el.dataset.actionTimes=JSON.stringify(Object.fromEntries(actions.map(({code,action})=>[code,action.time])));el.dataset.placedAssets=JSON.stringify(root?.userData.placedAssets||[]);el.dataset.camera=JSON.stringify(camera.position.toArray());el.dataset.drawCalls=String(renderer.info.render.calls);el.dataset.triangles=String(renderer.info.render.triangles);}};render();
   return()=>{disposed=true;el.style.removeProperty('background');cancelAnimationFrame(raf);resize.disconnect();visibilityObserver.disconnect();releaseTouch();controls.dispose();mixer?.stopAllAction();mechanics?.dispose();loadingZone?.dispose();downstream?.dispose();bottleModels?.dispose();alarmIndicators?.dispose();facilities?.dispose();placedAssets?.dispose();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());contactTexture?.dispose();environment.dispose();renderer.domElement.removeEventListener('webglcontextlost',contextLost);renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove();};
- },[variant,device,retry,stationFraming,loadingModelRevision,hideLoadingRobot,loadingRobotPreview]);
+ },[variant,device,retry,stationFraming,loadingModelRevision,hideLoadingRobot,loadingRobotPreview,showMarkers]);
  return <div data-scene-variant={variant} className={`blender-view ${compact?'compact':''}`}>
   <div className="blender-canvas" ref={host}/>
-  {!device&&variant&&status==='loading'&&<img className="plant-loading-preview" alt="" src={`/images/cell-${variant}.webp?revision=daylight-hall-1`}/>}
+  {!device&&variant&&status==='loading'&&<img className="plant-loading-preview" alt="" src={`/images/cell-${variant}.webp?revision=daylight-hall-2`}/>}
 
-  {showMarkers&&!lens&&status==='ready'&&deviceCodes.map((code,i)=><button key={code} ref={e=>markerRefs.current[i]=e} className={`device-marker ${selected===i?'selected':''} state-${deviceStates?.[i]?.alarmLevel?'fault':deviceStates?.[i]?.mode||'running'}`} aria-label={`选择 ${['预处理','气体检测','外观检测','饮料准备','灌装','二次检测','装箱','AGV 运输','仓储'][i]}`} onClick={e=>{const r=e.currentTarget.getBoundingClientRect();onDeviceSelect?.(i,{x:r.right,y:r.top});}}><b>{String(i+1).padStart(2,'0')}</b>{deviceStates?.[i]?.alarms?.length>0&&<span className="marker-alarm-count">! {deviceStates[i].alarms.length}</span>}</button>)}
+  {showMarkers&&status==='ready'&&deviceCodes.map((code,i)=><button key={code} ref={e=>markerRefs.current[i]=e} className={`device-marker ${selected===i?'selected':''} state-${deviceStates?.[i]?.alarmLevel?'fault':deviceStates?.[i]?.mode||'running'}`} aria-label={`选择 ${['预处理','气体检测','外观检测','饮料准备','灌装','二次检测','装箱','AGV 运输','仓储'][i]}`} onClick={e=>{const r=e.currentTarget.getBoundingClientRect();onDeviceSelect?.(i,{x:r.right,y:r.top});}}><b>{String(i+1).padStart(2,'0')}</b>{deviceStates?.[i]?.alarms?.length>0&&<span className="marker-alarm-count">! {deviceStates[i].alarms.length}</span>}</button>)}
   {status!=='ready'&&<div className="model-loading" role="status">{status==='loading'?<><span className="model-spinner"/>正在加载 {device?'设备':'产线'}模型</>:<>模型加载失败<button onClick={()=>setRetry(v=>v+1)}>重新加载</button></>}</div>}
-  <div className="model-controls">{daylight&&!device&&!editAssetId&&status==='ready'&&<div className="aisle-lenses" aria-label="产线视角">{[[null,'全景'],['wash','水洗近景'],['filler','灌装近景']].map(([key,text])=><button key={text} type="button" aria-pressed={lens===key} onClick={()=>setLens.current(key)}>{text}</button>)}</div>}<button onClick={()=>reset.current()} aria-label="复位模型视角" title="复位视角"><RotateCcw size={17}/></button>{!device&&<button onClick={()=>setRunning(v=>!v)} aria-label={running?'暂停产线动画':'恢复产线动画'}>{running?<Pause size={17}/>:<Play size={17}/>}</button>}</div>
+  <div className="model-controls"><button onClick={()=>reset.current()} aria-label="复位模型视角" title="复位视角"><RotateCcw size={17}/></button>{!device&&<button onClick={()=>setRunning(v=>!v)} aria-label={running?'暂停产线动画':'恢复产线动画'}>{running?<Pause size={17}/>:<Play size={17}/>}</button>}</div>
   {deviceStates.some((s,i)=>(!device||deviceCodes[i]===device)&&s.alarms?.length>0)&&<details className="model-alarm-panel" open={!!device}><summary>设备告警 · {deviceStates.filter((s,i)=>!device||deviceCodes[i]===device).reduce((n,s)=>n+(s.alarms?.length||0),0)} 项</summary><div>{deviceStates.flatMap((s,i)=>(!device||deviceCodes[i]===device)?(s.alarms||[]):[]).map(a=><article key={a.id} data-level={a.level}><strong>{a.level==='critical'?'严重':'预警'} · {a.title}</strong><span>{a.metric}：{a.value} {a.unit} / {a.direction==='low'?'≤':'≥'} {a.threshold} {a.unit}</span><small>{a.dataSource==='protocol'?'协议仿真回读':a.source==='setting'?'模拟设定值':a.dataSource==='real'?'真实遥测':'模拟读数'} · {a.advice}</small></article>)}</div></details>}
-  {activeLinks.map(s=><div key={s.id} ref={e=>linkageRefs.current[s.id]=e} className="model-linkage-label"><strong>{s.target}</strong><span>{s.sourceName} → {s.phase==='awaiting-reset'?'保护保持':'联动已触发'}</span><small>原因：{s.reason}</small><small>结果：{s.outcome}（模拟）</small></div>)}{!stationFraming&&<span className="model-caption" hidden={!!lens}>{device==='warehouse'?'移载入库 · 库位同步':paused||!running?'动画暂停':'状态驱动示意'}<small>拖动旋转 · 滚轮缩放 · 点击瓶体查看在制品</small></span>}
+  {activeLinks.map(s=><div key={s.id} ref={e=>linkageRefs.current[s.id]=e} className="model-linkage-label"><strong>{s.target}</strong><span>{s.sourceName} → {s.phase==='awaiting-reset'?'保护保持':'联动已触发'}</span><small>原因：{s.reason}</small><small>结果：{s.outcome}（模拟）</small></div>)}{!stationFraming&&<span className="model-caption">{device==='warehouse'?'移载入库 · 库位同步':paused||!running?'动画暂停':'状态驱动示意'}<small>拖动旋转 · 滚轮缩放 · 点击瓶体查看在制品</small></span>}
  </div>;
 }

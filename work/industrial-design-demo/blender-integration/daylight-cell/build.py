@@ -49,56 +49,25 @@ for z in range(-9,11,3):box(0,-.008,z,29.9,.003,.014,'Joint')
 for z in [-7.25,7.55]:
  box(0,-.004,z,29.8,.005,.8,'Walk');box(0,.001,z-.44,29.8,.004,.036,'White');box(0,.001,z+.44,29.8,.004,.036,'White')
 for x in range(-14,15,2):box(x,.006,5.9,.72,.004,.055,'Signal')
-# Repeated daylight bays, clerestory, folded posts, utility clamps and flush strip lights.
-for j,x in enumerate([-12,-6,0,6,12]):
- box(x,2.36,-10.61,5.98,4.72,.22,'Ceramic',.028);box(x,.27,-10.44,5.94,.48,.10,'Inox');box(x,2.86,-10.44,5.9,.065,.09,'Petrol')
- for k in [-1.98,0,1.98]:
-  box(x+k,3.72,-10.45,1.88,1.22,.12,'Graphite');box(x+k,3.73,-10.37,1.80,1.12,.048,'Window');box(x+k,4.18,-10.335,1.79,.045,.018,'White')
- box(x,4.78,-9.66,5.98,.16,2.12,'Inox',.035);box(x,4.88,-9.66,5.88,.06,1.92,'Ceramic');box(x,4.94,-9.63,4.65,.06,.82,'Light');box(x,4.66,-8.65,5.96,.10,.10,'Graphite');box(x,4.59,-8.63,4.86,.04,.12,'Light');
- for xx in (x-2.9,x+2.9):
-  box(xx,2.39,-10.36,.105,4.78,.18,'Inox');rod((xx,3.26,-10.34),(xx,4.66,-8.68),.053,'Graphite')
- for y,z in [(1.63,-10.22),(1.91,-10.2)]:
-  rod((x-3,y,z),(x+3,y,z),.073,'Inox');
-  for dx in [-2.25,1.45]:rod((x+dx-.035,y,z),(x+dx+.035,y,z),.09,'Graphite')
- if j in (0,2,4):
-  box(x,2.47,-10.435,4.8,.49,.04,'Graphite');sign(['01   /   INFEED','', '02   /   INSPECTION','','03   /   DISPATCH'][j],x-2.16,2.35,-10.394,.285,'White');box(x-2.29,2.47,-10.39,.052,.32,.02,'Signal')
-# Recessed dock and QC windows are integrated into their own rear bays.
-box(12,1.51,-10.20,3.0,3.02,.15,'Graphite',.04)
-for i in range(14):box(12,.12+i*.20,-10.09,2.78,.178,.06,'Inox',.012)
-for x in (10.42,13.58):box(x,1.51,-10.09,.12,3.02,.19,'Graphite');box(x,.41,-9.94,.14,.80,.16,'Signal',.02)
-for x in (-2,0,2):box(x,1.68,-10.12,1.91,1.26,.16,'Graphite');box(x,1.69,-10.025,1.79,1.12,.052,'Window');box(x,1.16,-9.98,1.79,.085,.06,'Inox')
-# A short end bay gives the room depth without putting a post in the front sightline.
-for z in (-9.1,-6.3):
- box(-14.88,2.10,z,.16,4.2,2.77,'Ceramic');box(-14.76,2.66,z,.12,1.53,2.56,'Graphite');box(-14.68,2.67,z,.045,1.40,2.42,'Window');box(-14.69,1.08,z,.12,.065,2.75,'Petrol');box(-14.64,4.15,z,.45,.15,2.75,'Inox')
-# Back-of-house services and separate marked pedestrian and handling areas.
-for args in [('RackBlue','385564',.40,.43),('SafetyOchre','d79743',.18,.43),('Kerb','a4adac',.12,.64),('ServiceTeal','527770',.10,.67),('DarkGlass','233c47',.44,.27),('DayGlass','d7e7e7',.08,.38,.12),('RoofDeck','d2d9d7',.14,.52)]:mat(*args)
+# A quiet wall and high windows frame the line without competing with the machinery.
+mat('WallPanel','dce6e6',.02,.7);mat('WindowFrame','9eafb4',.18,.54);mat('FrostedGlass','bacdd2',.04,.4)
+box(0,2.46,-10.61,30,4.92,.22,'WallPanel')
+box(0,.15,-10.42,30,.30,.12,'WindowFrame')
 for x in [-12,-6,0,6,12]:
- for dx in [-1.98,0,1.98]:
-  for u in [-.43,0,.43]:box(x+dx+u,3.74,-10.326,.405,1.03,.016,'DayGlass')
-  for u in [-.66,-.22,.22,.66]:box(x+dx+u,3.75,-10.312,.034,1.12,.043,'Inox')
-  box(x+dx,3.74,-10.304,1.76,.031,.05,'Inox')
- for y in [.68,1.93,2.98]:box(x,y,-10.475,5.88,.019,.024,'Joint')
- for dx in [-1.45,1.45]:box(x+dx,1.76,-10.454,.015,2.06,.026,'Joint')
- # Raised housekeeping sill and a carrier rail for overhead service drops.
- box(x,.073,-10.09,5.98,.144,.51,'Kerb',.025)
- box(x,3.17,-9.94,5.98,.108,.23,'Graphite',.01)
- for dx in [-2,-1,0,1,2]:box(x+dx,3.185,-9.80,.038,.096,.22,'Inox',.006)
- for dx in [-2.4,2.4]:rod((x+dx,3.20,-9.92),(x+dx,4.73,-9.92),.018,'Inox')
-for x in [-9.2,-4.4,4.65,8.1]:
- box(x,1.0,-9.90,.56,1.62,.27,'Inox',.033);box(x,1.13,-9.74,.43,1.10,.055,'Ceramic',.013)
- box(x+.13,1.22,-9.697,.046,.17,.035,'Graphite');box(x-.08,1.53,-9.696,.14,.04,.013,'Signal')
- rod((x,1.81,-9.93),(x,3.19,-9.93),.029,'Graphite')
-for x in [9.95,14.02]:
- rod((x,.04,-8.43),(x,.91,-8.43),.069,'Signal');rod((x,.61,-8.43),(x,.73,-8.43),.071,'Graphite')
-for x in [-11.5,-8.6,4.7,7.7,10.7]:
- box(x,.004,-5.33,2.43,.006,.048,'Joint')
- for i in range(9):box(x-1.08+i*.27,.011,-5.33,.117,.006,.091,'Inox')
+ box(x,3.98,-10.48,5.82,1.16,.10,'WindowFrame')
+ box(x,3.98,-10.41,5.68,1.02,.054,'FrostedGlass')
+ for dx in [-1.42,0,1.42]:box(x+dx,3.98,-10.37,.045,1.03,.046,'WindowFrame')
+for x in [-9,-3,3,9]:box(x,1.72,-10.485,.022,3.45,.033,'WindowFrame')
+# Keep an end wall and the floor drains as subtle depth cues.
+box(-14.88,2.20,-7.81,.16,4.40,5.63,'WallPanel')
+for x in [-11.5,-8.6,4.7,7.7,10.7]:box(x,.004,-5.33,2.43,.006,.048,'Joint')
 # Markings are mesh strips, with no repeated decals or per-frame lights.
 for x in [-11,-5,-1,3]:
  for z in [3.16,4.16]:box(x,.004,z,.55,.005,.043,'White')
 for i in range(7):box(11.25+i*.28,.005,6.19,.14,.006,1.15,'White')
 for x in [6.0,10.15]:box(x,.005,3.84,.055,.006,3.10,'Signal')
 box(8.075,.004,2.31,4.19,.006,.052,'Signal');box(8.075,.004,5.37,4.19,.006,.052,'Signal')
+for args in [('RackBlue','385564',.40,.43),('SafetyOchre','d79743',.18,.43),('Kerb','a4adac',.12,.64),('ServiceTeal','527770',.10,.67),('DarkGlass','233c47',.44,.27),('DayGlass','d7e7e7',.08,.38,.12),('RoofDeck','d2d9d7',.14,.52)]:mat(*args)
 exec(compile((Path(__file__).with_name('service_skids.py')).read_text(encoding='utf-8-sig'),'service_skids.py','exec'))
 # Join static pieces by material offline. Keep modules in their station's local coordinates.
 for (g,m),objects in parts.items():

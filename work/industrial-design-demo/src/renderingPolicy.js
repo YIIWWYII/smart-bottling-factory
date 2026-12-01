@@ -13,5 +13,5 @@ export function createRenderer(options={}){
 
 export const factorySceneVariant=preferences=>preferences?.sceneVariant==='classic'?'classic':'daylight';
 export function factoryModelUrl(code,variant){
- return variant==='classic'?`/models/factory-realistic/${code}.glb?revision=reference-2`:`/models/factory-daylight/${code}.glb?revision=daylight-hall-1`;
+ return variant==='classic'?`/models/factory-realistic/${code}.glb?revision=reference-2`:`/models/factory-daylight/${code}.glb?revision=${code==='hall'?'daylight-hall-2':'daylight-hall-1'}`;
 }
