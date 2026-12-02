@@ -15,7 +15,7 @@ import {Cable,FolderOpen,RotateCcw,Send,SlidersHorizontal} from 'lucide-react';
 import {recognitionCameraId} from '../camera-sources.mjs';
 import {setRecognition} from './recognitionState';
 import {setLineProduct} from './lineProduct';
-import {speakWithAssistantVoice} from './assistantSpeech';
+import {speakWithAssistantVoice,speechErrorMessage} from './assistantSpeech';
 import * as THREE from 'three';
 import {createRenderer} from './renderingPolicy';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -53,7 +53,8 @@ export default function MG400Panel({asset=null,onStatus,showVisual=true,stationM
  useEffect(()=>{onStatus?.(status);},[status,onStatus]);
  const roles=twin.ops?.user?.roles||[],canConfigure=roles.some(r=>['admin','engineer'].includes(r)),canOperate=roles.some(r=>['admin','engineer','operator'].includes(r));
  const productOfProject=projectName=>/yibao/i.test(String(projectName||''))?'怡宝':/kkkl/i.test(String(projectName||''))?'可口可乐':'未标注品类';
- const speakAlert=text=>{speakWithAssistantVoice(text);};
+ const onSpeechError=reason=>setError(speechErrorMessage(reason));
+ const speakAlert=text=>{speakWithAssistantVoice(text,{onError:onSpeechError});};
  const logAi=detail=>api('/api/ops/ai-log',{detail:String(detail).slice(0,200)}).catch(()=>{});
  // 瓶型识别：和真实相机事件一样，只有一行状态反馈，不弹窗。
  const requestChangeover=async({targetProduct,targetPreset,currentProduct,confidence})=>{
@@ -76,7 +77,8 @@ export default function MG400Panel({asset=null,onStatus,showVisual=true,stationM
    setRecognition({product:pending.product,match:true,confidence:pending.confidence,at:new Date().toISOString()});
    setMessage(`已切换为 ${pending.product} 的轨迹工程 ${targetPreset.projectName}。`);
    speakWithAssistantVoice(`已切换为${pending.product}的轨迹工程`,{
-    onEnd:()=>speakWithAssistantVoice('现在进行产线检测，视觉检测设备在线，机械臂，传送带通电正常。当前品类为桃汁，根据知识库，当前传送带配速需调整为2档，我没有相关操作权限，请在确保周围安全的情况下人工调整传送带参数。',{delay:1000}),
+    onError:onSpeechError,
+    onEnd:()=>speakWithAssistantVoice('现在进行产线检测，视觉检测设备在线，机械臂，传送带通电正常。当前品类为桃汁，根据知识库，当前传送带配速需调整为2档，我没有相关操作权限，请在确保周围安全的情况下人工调整传送带参数。',{delay:1000,onError:onSpeechError}),
    });
    await logAi(`换品执行：已切换轨迹工程 ${targetPreset.projectName}（模拟）`);
    api('/api/ops/changeover-log',{from:pending.currentProduct,to:pending.product,project:targetPreset.projectName,result:'成功'}).catch(()=>{});
@@ -184,7 +186,23 @@ export default function MG400Panel({asset=null,onStatus,showVisual=true,stationM
  const robotAsset=asset||twin.ops?.assets?.find(a=>a.code==='MG400-TEACH-01');
  const stationKey=([action,label])=><button key={action} className={['stop','disable','clear'].includes(action)?'stop-key':action==='pause'?'pause-key':'run-key'} title={requiredModes[action]?.[1]} disabled={busy||!canOperate||simulated||!status?.online||status?.externalControl||(requiredModes[action]&&Number(f?.robot_mode)!==requiredModes[action][0])||(action==='run'&&!status?.config?.project)} onClick={()=>prepare(action)}><span className="physical-key-face"><span aria-hidden="true">{({enable:'●',disable:'○',run:'▶',pause:'Ⅱ',resume:'▶',stop:'■',clear:'↺'})[action]}</span><strong>{label}</strong></span><i/></button>;
  if(stationMode)return <section className="mg400-station-console" aria-label="上料机械臂控制台">
-  <header className="preprocess-device-heading"><div><small>01 / 上料</small><h2>{robotAsset?.name||'上料机械臂'}</h2></div><div className="robot-recognition-controls"><button type="button" className="robot-scan-button" title="瓶型识别" aria-label="瓶型识别" onClick={()=>void simulateBottleRecognition('match')}>◈</button><button type="button" className="robot-scan-button" title="瓶型复检" aria-label="瓶型复检" onClick={()=>void simulateBottleRecognition('conflict')}>◐</button></div></header>
+  <header className="preprocess-device-heading">
+   <div><small>01 / 上料</small><h2>{robotAsset?.name||'上料机械臂'}</h2></div>
+   <div className="preprocess-heading-actions">
+    <div className="robot-recognition-controls">
+     <button type="button" className="robot-scan-button" title="瓶型识别" aria-label="瓶型识别" onClick={()=>void simulateBottleRecognition('match')}>◈</button>
+     <button type="button" className="robot-scan-button" title="瓶型复检" aria-label="瓶型复检" onClick={()=>void simulateBottleRecognition('conflict')}>◐</button>
+    </div>
+    <div className="preprocess-trajectory-shortcuts" role="group" aria-label="快速切换轨迹">
+     {['可口可乐','怡宝'].map(product=>{
+      const preset=trajectoryPresets.find(item=>item.name.includes(product==='可口可乐'?'可乐':product)||productOfProject(item.projectName)===product);
+      const selected=Boolean(preset&&preset.projectName===project);
+      const hint=!canConfigure?'请使用管理员或工程师账号':!preset?'请先导入对应工程':!trajectorySelectable?'实机连接时须已使能且空闲':undefined;
+      return <button key={product} type="button" aria-pressed={selected} disabled={Boolean(hint)||busy||selected} title={hint} onClick={()=>void selectTrajectory(preset.projectName)}>{product==='可口可乐'?'可乐':'怡宝'}轨迹</button>;
+     })}
+    </div>
+   </div>
+  </header>
   {showVisual&&<JointView status={display} mapping={robotAsset?.mg400Mapping} modelUrl={robotAsset?.modelUrl} stationBackdrop/>}
   <div className="mg400-live-monitor">
    <header className="instrument-heading"><SlidersHorizontal size={22}/><h2>机械臂 · 实时数据</h2><span className="control-led"/></header>

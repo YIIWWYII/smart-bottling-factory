@@ -11,6 +11,7 @@ import { incomingAlarmReports } from './assistantReport';
 import VisionReportView from './VisionReportView';
 import {getRecognition} from './recognitionState';
 import { selectAssistantVoice, voicePreviewText } from './assistant-voices.js';
+import { availableSpeechVoices, isChineseVoice, speakWithAssistantVoice, speechErrorMessage } from './assistantSpeech.js';
 import { petActions, petDisplayDefaults, petLevel, petReward, petSizeRange, petStorageKey, readPet, updatePet } from './assistant-pet';
 import {
   ArrowLeft, ArrowUp, Bell, Bot, Check, ChevronDown, ChevronRight, ChevronUp, Clock3, ListChecks, MessageSquare,
@@ -31,8 +32,6 @@ const alarmProgressTime = 4500;
 const speechVoiceKey = 'hongmou-assistant-speech-voice';
 const speechRateKey = 'hongmou-assistant-speech-rate';
 const outputSpeedKey = 'hongmou-assistant-output-speed';
-// Chrome 在 cancel() 之后立刻 speak() 会吞掉开头一两个字；统一先等一拍再开口。
-const speechStartDelayMs = 1000;
 const speechVolumeKey = 'hongmou-assistant-speech-volume';
 const savedNumber = (key, min, max, fallback) => {
   try {
@@ -42,14 +41,6 @@ const savedNumber = (key, min, max, fallback) => {
   return fallback;
 };
 const voiceId = (voice) => voice.voiceURI || voice.name;
-const isChineseVoice = (voice) => /zh|cmn|chinese|中文|普通话/i.test(`${voice.lang} ${voice.name}`);
-// 排序照搬 LLM 自测台：自然音色优先，其次常见中文音色，其余保持浏览器原始顺序。
-const voiceRank = (voice) => {
-  const name = voice.name || '';
-  if (/natural|neural|online|xiaoxiao|xiaoyi|yunxi|yunjian|晓晓|晓伊|云希|云健/i.test(name)) return 0;
-  if (/huihui|yaoyao|kangkang|tingting|慧慧|瑶瑶|康康|婷婷/i.test(name)) return 1;
-  return 2;
-};
 const voiceLabel = (voice) => String(voice.name)
   .replace(/^Microsoft\s+/i, '')
   .replace(/\s*-\s*Chinese.*$/i, '')
@@ -57,13 +48,6 @@ const voiceLabel = (voice) => String(voice.name)
   .replace(/\s*\(Natural\)/i, ' · 自然')
   .replace(/\s*\(.*?\)\s*$/, '')
   .trim() || voice.name;
-const speechText = (input) => String(input ?? '').replace(/[#*_>]/g, '').trim();
-const availableSpeechVoices = (synth) => {
-  let voices;
-  try { voices = Array.from(synth?.getVoices() ?? []); } catch { voices = []; }
-  const chinese = voices.filter(isChineseVoice);
-  return chinese.length ? chinese.sort((a, b) => voiceRank(a) - voiceRank(b)) : voices;
-};
 const voicePreview = { id: 'voice-preview', answer: voicePreviewText };
 
 const assistantSettingsSections = [
@@ -364,9 +348,6 @@ export default function DigitalAssistant({ route, alarmSnapshot }) {
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [speech]);
-  useEffect(() => () => {
-    try { window.speechSynthesis?.cancel(); } catch {}
-  }, []);
   const [fontSize, setFontSize] = useState(() => {
     try {
       const saved = Number(localStorage.getItem(fontSizeKey));
@@ -421,8 +402,7 @@ export default function DigitalAssistant({ route, alarmSnapshot }) {
   const selectedElementRef = useRef(null);
   const recognitionRef = useRef(null);
   const nativeSpeechPending = useRef(false);
-  const speechSeqRef = useRef(0);
-  const speechTimerRef = useRef(null);
+  const speechJobRef = useRef(null);
   const lastReplyId = useRef(runs[0]?.id);
   const voiceActionRef = useRef(null);
   const noticeTimerRef = useRef(null);
@@ -510,85 +490,32 @@ export default function DigitalAssistant({ route, alarmSnapshot }) {
     noticeTimerRef.current = window.setTimeout(() => setNotice(''), 3200);
   };
 
-  // 朗读整段只用一条 utterance；打断原播报时留一点时间给浏览器清理队列。
-  const cancelSpeech = ({ retry = true, onlyIfBusy = false } = {}) => {
-    speechSeqRef.current += 1;
-    window.clearTimeout(speechTimerRef.current);
-    const synth = window.speechSynthesis;
-    if (!synth) { setSpeech(null); return; }
-    const busy = synth.speaking || synth.pending;
-    if (busy || !onlyIfBusy) {
-      try { synth.resume(); } catch {}
-      try { synth.cancel(); } catch {}
-    }
-    if (busy && retry) {
-      speechTimerRef.current = window.setTimeout(() => {
-        try { if (synth.speaking || synth.pending) synth.cancel(); } catch {}
-      }, 90);
-    }
+  const stopSpeech = () => {
+    speechJobRef.current?.stop();
+    speechJobRef.current = null;
     setSpeech(null);
   };
 
-  const stopSpeech = () => cancelSpeech();
-
-  const toggleSpeechPause = () => {
-    const synth = window.speechSynthesis;
-    if (!speech || !synth) return;
-    if (speech.paused) {
-      try { synth.resume(); } catch {}
-      setSpeech({ ...speech, paused: false });
-    } else {
-      try { synth.pause(); } catch {}
-      setSpeech({ ...speech, paused: true });
-    }
-  };
-
-  const speakReply = (run, { preferredVoice = speechVoice, restart = false, manual = false, immediate = false } = {}) => {
+  const speakReply = (run, { preferredVoice = speechVoice, restart = false } = {}) => {
     if (!speechSupported) { showNotice('当前浏览器不支持系统语音播报。'); return; }
-    if (!restart && speech?.id === run.id) { toggleSpeechPause(); return; }
-    const text = speechText(run.answer);
-    if (!text) return;
-    const synth = window.speechSynthesis;
-    const wasSpeaking = Boolean(synth && (synth.speaking || synth.pending));
-    cancelSpeech({ retry: false, onlyIfBusy: immediate });
-    const mySeq = speechSeqRef.current;
+    if (!restart && speech?.id === run.id) {
+      if (speech.paused) speechJobRef.current?.resume();
+      else speechJobRef.current?.pause();
+      setSpeech({ ...speech, paused: !speech.paused });
+      return;
+    }
+    stopSpeech();
     setSpeech({ id: run.id, paused: false });
-    const start = () => {
-      if (mySeq !== speechSeqRef.current) return;
-      const voice = selectAssistantVoice(availableSpeechVoices(synth), preferredVoice);
-      const utterance = new window.SpeechSynthesisUtterance(text);
-      if (voice) { utterance.voice = voice; utterance.lang = voice.lang || 'zh-CN'; } else { utterance.lang = 'zh-CN'; }
-      utterance.rate = Math.min(1.8, Math.max(0.6, Number(speechSettings.current.rate) || 1.1));
-      utterance.pitch = 1.08;
-      utterance.volume = Math.min(1, Math.max(0, Number(speechSettings.current.volume)));
-      const finish = () => {
-        if (mySeq !== speechSeqRef.current) return;
-        setSpeech(null);
-      };
-      utterance.onend = finish;
-      utterance.onerror = (event) => {
-        if (mySeq !== speechSeqRef.current) return;
-        finish();
-        if (!['canceled', 'interrupted'].includes(event.error)) {
-          showNotice('当前设备没能播放这段语音。请换一个音色再试。');
-        }
-      };
-      try {
-        if (synth.paused) synth.resume();
-        synth.speak(utterance);
-      } catch {
-        if (mySeq !== speechSeqRef.current) return;
-        setSpeech(null);
-        showNotice('系统语音播报没能启动。');
-      }
-    };
-    // 用户点击且没有旧播报时直接启动，保留浏览器要求的用户手势。
-    if (immediate || (manual && !wasSpeaking)) start();
-    else speechTimerRef.current = window.setTimeout(start, speechStartDelayMs);
+    const finish = () => { speechJobRef.current = null; setSpeech(null); };
+    speechJobRef.current = speakWithAssistantVoice(run.answer, {
+      preferredVoice, ...speechSettings.current, onEnd: finish, onStop: finish,
+      onError: (reason) => { finish(); showNotice(speechErrorMessage(reason)); },
+    });
+    if (!speechJobRef.current) finish();
   };
 
   const alarmSpeechId = `alarm-notice:${alarmId}`;
-  const speakAlarm = () => speakReply({ id: alarmSpeechId, answer: '告警分析报告已生成，请查看。' }, { immediate: true });
+  const speakAlarm = () => speakReply({ id: alarmSpeechId, answer: '告警分析报告已生成，请查看。' });
   useEffect(() => {
     if (alarmPhase !== 'completed' || !alarmVoice || !speechSupported) return;
     let live = true;
@@ -893,7 +820,7 @@ export default function DigitalAssistant({ route, alarmSnapshot }) {
   }, [inspect]);
 
   useEffect(() => () => {
-    cancelSpeech();
+    stopSpeech();
     stopRecognition();
     window.clearTimeout(noticeTimerRef.current);
     window.clearTimeout(busyTimerRef.current);
@@ -1494,7 +1421,7 @@ export default function DigitalAssistant({ route, alarmSnapshot }) {
     const label = current ? (speech.paused ? '继续播报' : '暂停播报') : '播报回复';
     const Icon = current ? (speech.paused ? Play : Pause) : Volume2;
     return <span className="ai-reply-speech">
-      <button type="button" className="ai-speech-button" aria-label={label} title={label} onClick={() => speakReply(run, { manual: true })}><Icon size={16} /></button>
+      <button type="button" className="ai-speech-button" aria-label={label} title={label} onClick={() => speakReply(run)}><Icon size={16} /></button>
       {current && <button type="button" className="ai-speech-button" aria-label="停止播报" title="停止播报" onClick={stopSpeech}><Square size={15} /></button>}
     </span>;
   };
@@ -1547,7 +1474,7 @@ export default function DigitalAssistant({ route, alarmSnapshot }) {
     setNotice('');
     setSpeechVoice(value);
     try { localStorage.setItem(speechVoiceKey, value); } catch {}
-    speakReply({ ...voicePreview, answer: '你好，这里是这个音色的试听。' }, { preferredVoice: value, restart: true, manual: true });
+    speakReply({ ...voicePreview, answer: '你好，这里是这个音色的试听。' }, { preferredVoice: value, restart: true });
   };
   const showView = (next) => {
     if (view === 'settings' && next !== 'settings' && previewSpeaking) stopSpeech();
@@ -1748,7 +1675,7 @@ export default function DigitalAssistant({ route, alarmSnapshot }) {
                 <SettingsSlider label="播报语速" hint="更改后会重播正在试听的语音；回复从下次播报起生效" min={0.6} max={1.8} step={0.05} value={speechRate} display={`${speechRate.toFixed(2)}×`} onChange={(event) => changeSpeechSetting(speechRateKey, event.target.valueAsNumber)} />
                 <SettingsSlider label="播报音量" min={0} max={1} step={0.05} value={speechVolume} display={`${Math.round(speechVolume * 100)}%`} onChange={(event) => changeSpeechSetting(speechVolumeKey, event.target.valueAsNumber)} />
                 <div className="ai-settings-actions">
-                  <button type="button" className="ai-settings-ghost" onClick={() => { setNotice(''); if (previewSpeaking && !speech.paused) stopSpeech(); else speakReply(voicePreview, { restart: true, manual: true }); }}>
+                  <button type="button" className="ai-settings-ghost" onClick={() => { setNotice(''); if (previewSpeaking && !speech.paused) stopSpeech(); else speakReply(voicePreview, { restart: true }); }}>
                     {previewSpeaking && !speech.paused ? <><Square size={15} aria-hidden="true" />停止试听</> : <><Play size={15} aria-hidden="true" />试听当前音色</>}
                   </button>
                 </div>
