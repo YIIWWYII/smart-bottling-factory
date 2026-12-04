@@ -73,9 +73,9 @@
 .alarm-report-tool{padding:3px 9px;border-radius:8px;font-size:11.5px}
 .alarm-report-tool.is-ok{background:#e9f2fd;color:#28558c}
 .alarm-report-tool.is-fail{background:#fdeceb;color:#a92f28}
-.alarm-report-actions{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:7px}
-.alarm-report-actions li{font-size:13px;line-height:1.65;color:#2b4157}
-.alarm-report-actions strong{display:block;color:#22455f}
+.alarm-report-measures{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:7px}
+.alarm-report-measures li{font-size:13px;line-height:1.65;color:#2b4157}
+.alarm-report-measures strong{display:block;color:#22455f}
 .alarm-report-refs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
 .alarm-report-refs li{padding:9px 11px;background:#f7fafd;border:1px solid #e4ecf4;border-radius:9px}
 .alarm-report-refs strong{display:block;font-size:13px;color:#22455f}
@@ -93,3 +93,9 @@
 .alarm-report-sheet{background:#f4f7fb;padding:22px 24px 26px;min-height:100%;box-sizing:border-box}
 .alarm-report>.modal-top{position:sticky;top:0;z-index:1;background:#f4f7fb!important;border-bottom:1px solid #e1e7ee!important;padding:14px 24px!important;margin:0!important}
 @media(max-width:640px){.alarm-report.modal{padding:14px}.alarm-report-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.alarm-report-primary{border-color:#bacfe8;background:#f7fbff}
+.alarm-report-primary h3{font-size:17px}
+.alarm-report-primary .alarm-report-measures li{font-size:14px}
+.alarm-report-details{margin:0 0 12px}
+.alarm-report-details>summary{padding:8px 0;color:#33587a;font-size:13px;font-weight:600;cursor:pointer}
+.alarm-report-details[open]>summary{margin-bottom:8px}

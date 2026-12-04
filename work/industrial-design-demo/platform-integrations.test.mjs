@@ -275,11 +275,12 @@ test('automatic alerts produce an event-specific report when the remote service 
  assert.ok(requests>0);
  assert.equal(result.goalStatus,'completed');
  assert.equal(result.serviceSource,'local-demo');
- assert.match(result.answer,/采样时长异常。事件已结束/);
+ assert.match(result.answer,/采样时长异常[^\n]+已恢复/);
  assert.match(result.answer,/采样时间 120 s，告警阈值 110 s/);
  assert.doesNotMatch(result.answer,/当前 —/);
  assert.equal(result.report.alarm.resolved,true);
- assert.match(result.answer,/排查建议/);
+ assert.match(result.answer,/^## 处置措施\n1\. 核对恢复结果/);
+ assert.ok(result.report.recommendations.every(item=>!item.detail.includes('参数面板')));
  assert.equal(m.writes,0);
 });
 test('batch reports persist in the platform and current-only questions do not mix ended events',async()=>{

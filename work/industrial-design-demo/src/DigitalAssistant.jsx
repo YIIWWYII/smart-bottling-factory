@@ -24,8 +24,8 @@ import {
 } from './assistant-fixed-workflow';
 
 const MAX_RUNS = 80;
-const autoSpeakKey = 'hongmou-assistant-auto-speak';
-const alarmVoiceKey = 'hongmou-assistant-alarm-voice';
+const autoSpeakKey = 'hongmou-assistant-auto-speak-v2';
+const alarmVoiceKey = 'hongmou-assistant-alarm-voice-v2';
 const alarmQueueKey = 'hongmou-assistant-unread-alarms';
 const alarmNoticeTime = 900;
 const alarmProgressTime = 4500;
@@ -310,7 +310,7 @@ export default function DigitalAssistant({ route, alarmSnapshot }) {
     try { return localStorage.getItem(autoSpeakKey) === 'true'; } catch { return false; }
   });
   const [alarmVoice, setAlarmVoice] = useState(() => {
-    try { return localStorage.getItem(alarmVoiceKey) !== 'false'; } catch { return true; }
+    try { return localStorage.getItem(alarmVoiceKey) === 'true'; } catch { return false; }
   });
   const speechSupported = !!(window.speechSynthesis && window.SpeechSynthesisUtterance);
   const speechVoiceLabel = useId();
@@ -1008,9 +1008,9 @@ export default function DigitalAssistant({ route, alarmSnapshot }) {
       return;
     }
     const maintenanceEntry = entry.kind === 'robot-maintenance';
-    const juiceIntent = maintenanceEntry ? /桃汁|吸不到|吸取到传送带/.test(String(entry.prompt || '') + ' ' + value) : juiceFaultQuestion(value);
+    const juiceIntent = maintenanceEntry ? /桃汁|吸不到|吸取到传送带/.test(String(entry.prompt || '') + ' ' + value) : !configured && juiceFaultQuestion(value);
     const juice = juiceIntent ? await juiceFaultAnswer().catch(() => null) : null;
-    const fault = !juice && (maintenanceEntry || robotFaultQuestion(value)) ? await robotFaultAnswer().catch(() => null) : null;
+    const fault = !juice && (maintenanceEntry || (!configured && robotFaultQuestion(value))) ? await robotFaultAnswer().catch(() => null) : null;
     const context = target || document.querySelector('main [data-ai-context]')?.dataset.aiContext || document.querySelector('main h1')?.innerText || pageLabel(route);
     const run = { ...createAssistantWorkflowRun({ text: value, entry, route, target: context, selectedTarget: target }), conversationId };
     if (juice) {

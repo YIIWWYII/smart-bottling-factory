@@ -39,8 +39,8 @@ test('an unmapped number stays explicit instead of silently answering another qu
 });
 
 test('workflow records include the fixed answer, task list, tool calls and optional confirmation', () => {
-  const entry = getDefaultAssistantQuestions().find(item => item.needsConfirmation);
-  const run = createAssistantWorkflowRun({ text: '7 调整设备参数', entry, route: 'station', target: '机械臂' });
+  const entry = getDefaultAssistantQuestions().find(item => item.kind === 'device-command');
+  const run = createAssistantWorkflowRun({ text: `${entry.number} 调整设备参数`, entry, route: 'station', target: '机械臂' });
   assert.equal(run.answer, entry.answer);
   assert.equal(run.scenario.kind, 'device-command');
   assert.ok(run.tasks.slice(0, -1).every(task => task.status === 'completed'));
@@ -106,11 +106,28 @@ test('saved question settings preserve reply content and confirmation flag', () 
   try {
     const configured = [{ number: 40, prompt: '测试问题', answer: '固定回复', needsConfirmation: true }];
     values.set('hongmou-assistant-fixed-questions-v1', JSON.stringify(configured));
-    const [entry] = readAssistantQuestions();
-    assert.equal(entry.number, 1);
+    const initial = readAssistantQuestions();
+    assert.deepEqual(initial.slice(0, 2).map(item => item.kind), ['robot-parameters', 'preprocess']);
+    const entry = initial[2];
+    assert.equal(entry.number, 3);
     assert.equal(entry.prompt, '测试问题');
     assert.equal(entry.answer, '固定回复');
     assert.equal(entry.needsConfirmation, true);
+
+    const previousRobotAnswer = '当前机械臂速度倍率为 50%，可调范围为 20%–100%，机械臂状态正常。需要调整速度时，请结合当前工序和现场安全要求操作。';
+    const oldScenes = [
+      ...configured,
+      { prompt: '预处理', kind: 'point-select', answer: '我的预处理回复', workflow: assistantScenarioTemplate({ kind: 'point-select' }) },
+      { prompt: '当前机械臂的参数', kind: 'general', answer: previousRobotAnswer, workflow: { ...assistantScenarioTemplate({ kind: 'general' }), tasks: [['我的自定义任务']] } },
+    ];
+    values.set('hongmou-assistant-fixed-questions-v2', JSON.stringify(oldScenes));
+    const migrated = readAssistantQuestions();
+    assert.deepEqual(migrated.slice(0, 3).map(item => item.prompt), ['当前机械臂的参数', '预处理', '测试问题']);
+    assert.equal(new Set(migrated.map(item => item.prompt)).size, migrated.length);
+    assert.equal(migrated[0].answer, getDefaultAssistantQuestions()[0].answer);
+    assert.deepEqual(migrated[0].workflow.tasks, [['我的自定义任务']]);
+    assert.equal(migrated[1].answer, '我的预处理回复');
+    assert.ok(migrated[1].workflow.tools.some(([, result]) => result.includes('《工位说明》')));
   } finally {
     if (original === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = original;

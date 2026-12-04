@@ -1,21 +1,32 @@
-export const assistantQuestionsKey = 'hongmou-assistant-fixed-questions-v2';
+export const assistantQuestionsKey = 'hongmou-assistant-fixed-questions-v3';
 export const assistantRunsKey = 'hongmou-assistant-workflow-runs-v1';
-const defaultScenarios = ['general', 'industrial', 'industrial', 'point-select', 'alarm-report', 'alarm-report', 'device-command', 'bottle-match', 'alarm-report', 'point-select', 'industrial', 'alarm-wash', 'alarm-flame', 'vision-check'];
+const openingQuestions = [
+  {
+    kind: 'robot-parameters', prompt: '当前机械臂的参数',
+    answer: '当前机械臂速度倍率为50%，最低倍率为20%，最高倍率为100%，机械臂状态正常',
+  },
+  {
+    kind: 'preprocess', prompt: '预处理',
+    answer: '当前点选阶段为预处理，预处理是空瓶灌装前的清洗和吹干，保证灌装洁净。',
+  },
+];
 export const assistantScenarioOptions = [
   ['general', '通用问题'], ['industrial', '工业问题'], ['point-select', '点选设备'],
   ['alarm-report', '告警报告'], ['device-command', '设备操作确认'], ['bottle-match', '瓶型与轨迹'],
+  ['robot-parameters', '机械臂参数'], ['preprocess', '预处理工艺'],
   ['alarm-wash', '水洗临界告警'], ['alarm-flame', '火焰传感器告警'], ['vision-check', '视觉检测报告'],
 ];
 
 export function getDefaultAssistantQuestions() {
   const entries = [
+    ...openingQuestions,
     {
-      id: 'question-1', number: 1, kind: 'general', prompt: '你好',
+      kind: 'general', prompt: '你好',
       answer: '我是鸿眸助手。可以直接问产线、设备和告警，也可以点选页面上的设备再提问。',
       needsConfirmation: false,
     },
     {
-      id: 'question-2', number: 2, kind: 'industrial', prompt: '介绍一下装瓶产线',
+      kind: 'industrial', prompt: '介绍一下装瓶产线',
       answer: [
         '结论：本线为 30000 瓶/小时的饮料装瓶产线，从瓶体预处理到仓储共九个工位，当前以模拟数据运行。',
         '',
@@ -29,16 +40,16 @@ export function getDefaultAssistantQuestions() {
       ].join('\n'),
     },
     {
-      id: 'question-3', number: 3, kind: 'point-select', prompt: '这台设备是做什么的',
+      kind: 'point-select', prompt: '这台设备是做什么的',
       answer: '已读取点选设备的状态、指标和数据来源。可以对它继续问读数含义、报警原因或操作步骤。',
     },
     {
-      id: 'question-4', number: 4, kind: 'device-command', prompt: '把水洗时间调到 45 秒',
+      kind: 'device-command', prompt: '把水洗时间调到 45 秒',
       answer: '已生成一项待确认操作：水洗时间 30 s → 45 s。请核对后选择确认或取消，确认只写入平台记录，不下发设备指令。',
       needsConfirmation: true,
     },
     {
-      id: 'question-5', number: 5, kind: 'alarm-wash', prompt: '水洗时间到临界值了，分析一下',
+      kind: 'alarm-wash', prompt: '水洗时间到临界值了，分析一下',
       answer: [
         '事件：瓶体预处理 · PT-WASH-01 水洗时间触及上限临界值，级别为严重。',
         '',
@@ -55,7 +66,7 @@ export function getDefaultAssistantQuestions() {
       ].join('\n'),
     },
     {
-      id: 'question-6', number: 6, kind: 'alarm-flame', prompt: '火焰传感器报警了，怎么处理',
+      kind: 'alarm-flame', prompt: '火焰传感器报警了，怎么处理',
       answer: [
         '安全优先：火焰传感器触发属于最高等级事件，先停机、断电、疏散，再排查数据。',
         '',
@@ -71,7 +82,7 @@ export function getDefaultAssistantQuestions() {
       needsConfirmation: true,
     },
     {
-      id: 'question-8', number: 8, kind: 'robot-maintenance', prompt: '生产桃汁饮料时，机械臂无法将饮料瓶吸取到传送带，该如何处置',
+      kind: 'robot-maintenance', prompt: '生产桃汁饮料时，机械臂无法将饮料瓶吸取到传送带，该如何处置',
       answer: [
         '结论：按知识库，生产桃汁饮料时应使用 yibao01 轨迹工程；当前轨迹与品类不匹配，是吸不到瓶的首要原因。',
         '',
@@ -88,7 +99,7 @@ export function getDefaultAssistantQuestions() {
       needsConfirmation: true,
     },
     {
-      id: 'question-7', number: 7, kind: 'vision-check', prompt: '看看最近一次视觉检测结果',
+      kind: 'vision-check', prompt: '看看最近一次视觉检测结果',
       answer: [
         '最近一次四机位检测：1 个正常瓶、1 个异常瓶（演示数据）。',
         '',
@@ -98,7 +109,7 @@ export function getDefaultAssistantQuestions() {
       ].join('\n'),
     },
     {
-      id: 'question-9', number: 9, kind: 'robot-maintenance', prompt: '机械臂有问题动不了怎么办',
+      kind: 'robot-maintenance', prompt: '机械臂有问题动不了怎么办',
       answer: [
         '可能原因按排查顺序：',
         '1. 机械臂本体故障：使能丢失、报警未清、急停按下。',
@@ -112,15 +123,16 @@ export function getDefaultAssistantQuestions() {
       needsConfirmation: false,
     },
   ];
-  return entries.map((item) => {
-    const configured = { ...item, needsConfirmation: Boolean(item.needsConfirmation) };
+  return entries.map((item, index) => {
+    const configured = { ...item, id: `question-${index + 1}`, number: index + 1, needsConfirmation: Boolean(item.needsConfirmation) };
     return { ...configured, workflow: assistantScenarioTemplate(configured) };
   });
 }
 
 export function readAssistantQuestions() {
   try {
-    const stored = JSON.parse(localStorage.getItem(assistantQuestionsKey) ?? localStorage.getItem('hongmou-assistant-fixed-questions-v1') ?? 'null');
+    const current = localStorage.getItem(assistantQuestionsKey);
+    const stored = JSON.parse(current ?? localStorage.getItem('hongmou-assistant-fixed-questions-v2') ?? localStorage.getItem('hongmou-assistant-fixed-questions-v1') ?? 'null');
     if (Array.isArray(stored) && stored.length) {
       const defaults = getDefaultAssistantQuestions();
       const entries = stored
@@ -136,7 +148,25 @@ export function readAssistantQuestions() {
         // 新版本追加的演示场景按 prompt 合并进来，不覆盖用户已保存的条目。
         const known = new Set(entries.map(item => item.prompt));
         const additions = defaults.filter(item => ['alarm-wash', 'alarm-flame', 'vision-check'].includes(item.kind) && !known.has(item.prompt));
-        const merged = [...entries, ...additions].map((item, index) => ({ ...item, id: `question-${index + 1}`, number: index + 1 }));
+        const remaining = [...entries];
+        const first = current !== null ? [] : openingQuestions.map(preset => {
+          const index = remaining.findIndex(item => item.prompt === preset.prompt);
+          if (index === -1) return { ...preset, needsConfirmation: false };
+          const [saved] = remaining.splice(index, 1);
+          const previousDefault = preset.kind === 'robot-parameters'
+            ? '当前机械臂速度倍率为 50%，可调范围为 20%–100%，机械臂状态正常。需要调整速度时，请结合当前工序和现场安全要求操作。'
+            : '当前点选阶段为预处理。预处理包括空瓶灌装前的清洗和吹干，减少瓶内残留杂质与水滴，保证后续灌装洁净。流程中可关注空瓶到位、清洗喷淋、吹干气流和输送状态；确认瓶体洁净干燥后，再进入灌装工序。';
+          const workflow = readScenarioWorkflow(saved);
+          const previousTemplate = assistantScenarioTemplate(saved);
+          const isCustomWorkflow = JSON.stringify(workflow) !== JSON.stringify(previousTemplate);
+          return {
+            ...saved,
+            kind: preset.kind,
+            answer: saved.answer === previousDefault ? preset.answer : saved.answer,
+            workflow: isCustomWorkflow ? workflow : undefined,
+          };
+        });
+        const merged = [...first, ...remaining, ...additions].map((item, index) => ({ ...item, id: `question-${index + 1}`, number: index + 1 }));
         return merged.map(item => ({ ...item, workflow: readScenarioWorkflow(item) }));
       }
     }
@@ -169,6 +199,32 @@ function scenarioDetails(kind, target) {
     'device-command': { title: '设备操作二次确认', steps: [['整理操作上下文', target || '未点选设备'], ['生成操作建议', '已准备变更建议']] },
     'point-select': { title: '点选设备问答', steps: [['读取点选对象', target || '未点选设备，使用预设问题'], ['工具 · 设备档案', '读取状态、指标与数据来源'], ['匹配设备说明', '已选中预设说明']] },
     industrial: { title: '工业知识问答', steps: [['匹配工艺资料', '已选中预设知识条目'], ['知识库 · 工艺规程', '命中 1 条，按版本引用'], ['技能 · 结构化输出', '结论 / 依据 / 风险 / 建议']] },
+    'robot-parameters': {
+      title: '查询机械臂参数',
+      steps: [
+        ['定位设备', '预处理工位 · MG400 机械臂'],
+        ['读取状态和速度倍率', '速度倍率 50%，机械臂状态正常'],
+        ['核对速度倍率范围', '本场景设定范围为 20%–100%'],
+        ['查阅运维资料', '《机械臂运维手册》· 权限说明'],
+      ],
+      tools: [
+        ['query_robot_status · 读取机械臂状态', '速度倍率 50%，机械臂状态正常'],
+        ['query_devices · 查询速度倍率范围', '最低倍率 20%，最高倍率 100%'],
+        ['search_knowledge · 检索知识库', '《机械臂运维手册》· 变更轨迹需人工确认，本次仅查询参数'],
+      ],
+    },
+    preprocess: {
+      title: '说明预处理工艺',
+      steps: [
+        ['定位当前工位', '瓶体预处理'],
+        ['核对工序顺序', '输送 → 水洗 → 风洗'],
+        ['查阅工位说明', '《工位说明》· 预处理阶段'],
+      ],
+      tools: [
+        ['query_devices · 查询预处理设备', '已匹配输送带、水洗和风洗设备'],
+        ['search_knowledge · 检索知识库', '《工位说明》· 水洗去除瓶内外残留，风洗吹干残液。可查看输送速度、水洗时间和风洗时间'],
+      ],
+    },
     'robot-maintenance': {
       title: '机械臂运维处置',
       steps: [
@@ -229,7 +285,7 @@ export function assistantScenarioTemplate(entry, selectedTarget = '{设备}') {
     title: scenario.title,
     steps: scenario.steps,
     tasks: [['接收用户问题'], ['解析序号并选择场景 {编号}'], ...scenario.steps.map(([title]) => [title]), ['整理回复']],
-    tools: [['会话入口', '已创建本次任务记录'], ['问题序号路由', '问题{编号} · {场景}'], ...scenario.steps, ['问答节点', '已读取对应答复']],
+    tools: [['会话入口', '已创建本次任务记录'], ['问题序号路由', '问题{编号} · {场景}'], ...(scenario.tools || scenario.steps), ['问答节点', '已读取对应答复']],
     confirmation,
   };
 }

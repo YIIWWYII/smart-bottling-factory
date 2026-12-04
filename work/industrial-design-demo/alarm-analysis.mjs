@@ -144,11 +144,23 @@ export function buildAlarmReport({ alarm = {}, context = {}, prepared = [], hist
     ? `这是「设定值越界」告警：${metricName}被设为 ${value ?? '—'} ${alarm.unit || ''}，${direction} ${threshold ?? ''} ${alarm.unit || ''}${overshoot !== null ? `（超出 ${overshoot}%）` : ''}。它说明参数被设到了范围之外，不等于设备本身故障；实际影响取决于该参数对应的工艺动作是否被执行。`
     : `这是「运行读数」告警：${metricName}读数为 ${value ?? '—'} ${alarm.unit || ''}，${direction} ${threshold ?? ''} ${alarm.unit || ''}。读数来自${source}，需结合设备状态与近期变更判断是持续偏离还是瞬时波动。`;
 
-  const recommendations = [
-    { title: '先核对现场状态', detail: `到 ${stageName} 核对 ${metricName} 的实际状态，确认告警是否仍然存在。` },
-    ...(setting ? [{ title: '复核参数设定', detail: `确认 ${parameter?.name || metricName} 是否被临时调整；需要恢复时，由具备权限的人员在平台生成调整单并确认执行。` }] : [{ title: '观察读数趋势', detail: '连续观察该工位读数，确认偏差是否持续、是否伴随节拍或质量变化。' }]),
-    { title: '复查相关记录', detail: `比对告警前后的人工操作与设备记录，确认偏差是否与参数变更、停机或换型有关。` },
-    { title: '记录并闭环', detail: '处理后确认读数回到允许范围，并在告警中标注处理结论；本次分析只读，没有下发任何设备指令。' },
+  const allowedRange = num(parameter?.min) !== null && num(parameter?.max) !== null
+    ? `${parameter.min}–${parameter.max} ${parameter.unit || alarm.unit || ''}`.trim()
+    : '工艺规定的范围';
+  const recommendations = resolvedAt ? [
+    { title: '核对恢复结果', detail: `在告警记录中查看恢复时间，对照${metricName}的复测结果。` },
+    { title: '补全处置记录', detail: '核对当时的操作记录，补记处理措施和复测结果；如再次告警，按新告警处置。' },
+  ] : [
+    { title: '确认告警状态', detail: `打开平台的告警记录，按告警时间找到本次事件，核对当前${metricName}。` },
+    ...(setting ? [{
+      title: '复核设定值',
+      detail: `若${parameter?.name || metricName}仍越界，由有权限的人员打开${stageName}的参数面板，按当前工艺要求调整。允许范围：${allowedRange}。`,
+    }] : [{
+      title: '核对读数和设备状态',
+      detail: '对照工位读数和近期操作记录，确认偏差是否持续。',
+    }]),
+    ...(detail.advice ? [{ title: '按规则排查', detail: detail.advice }] : []),
+    { title: '复测并记录', detail: '复测相关指标，确认告警是否恢复，在告警记录中填写处置结果。' },
   ];
 
   const references = [
@@ -157,20 +169,12 @@ export function buildAlarmReport({ alarm = {}, context = {}, prepared = [], hist
   ];
 
   const answer = [
-    '## 事件概况',
-    `${alarm.title || '设备告警'}。${resolvedAt ? '事件已结束，以下为历史事件复盘。' : '截至分析时事件尚未标记恢复。'}`,
-    ...(alarm.detail ? [alarm.detail] : []),
-    `工位：${stageName}。级别：${severity}。来源：${source}。`,
-    ...(value !== null && threshold !== null ? [`触发读数 ${value} ${alarm.unit || ''}，阈值 ${threshold} ${alarm.unit || ''}。`] : []),
-    '## 依据',
-    ...evidence.flatMap((group) => group.items.filter(Boolean).map((item) => `- ${item}`)),
-    '## 初步判断',
-    judgement,
-    '## 排查建议',
+    '## 处置措施',
     ...recommendations.map((item, index) => `${index + 1}. ${item.title}：${item.detail}`),
-    '## 需人工确认',
-    '- 本次分析只读取平台记录，未连接外部模型，也未下发任何设备指令。',
-    '- 根因需要现场核对后才能确认；资料不足时按建议执行，不把推断当成结论。',
+    '## 告警摘要',
+    `${alarm.title || '设备告警'} · ${stageName} · ${severity} · ${resolvedAt ? '已恢复' : '未恢复'}`,
+    ...(alarm.detail ? [alarm.detail] : []),
+    '本报告供人工处置参考。',
   ].join('\n');
 
   return {
