@@ -198,7 +198,9 @@ export default function MG400Panel({asset=null,onStatus,showVisual=true,stationM
       const preset=trajectoryPresets.find(item=>item.name.includes(product==='可口可乐'?'可乐':product)||productOfProject(item.projectName)===product);
       const selected=Boolean(preset&&preset.projectName===project);
       const hint=!canConfigure?'请使用管理员或工程师账号':!preset?'请先导入对应工程':!trajectorySelectable?'实机连接时须已使能且空闲':undefined;
-      return <button key={product} type="button" aria-pressed={selected} disabled={Boolean(hint)||busy||selected} title={hint} onClick={()=>void selectTrajectory(preset.projectName)}>{product==='可口可乐'?'可乐':'怡宝'}轨迹</button>;
+      const isCola=product==='可口可乐';
+      const label=isCola?'可乐轨迹':'怡宝轨迹';
+      return <button key={product} type="button" aria-label={label} aria-pressed={selected} disabled={Boolean(hint)||busy||selected} title={hint?`${label} · ${hint}`:label} onClick={()=>void selectTrajectory(preset.projectName)}>{isCola?'c':'y'}</button>;
      })}
     </div>
    </div>

@@ -1450,7 +1450,8 @@ export default function DigitalAssistant({ route, alarmSnapshot }) {
   );
 
   const presets = questions.slice(0, 4);
-  const previewNumber = pendingNumber ?? (question.length ? resolveAssistantQuestion(question, questions).number : null);
+  const questionPreview = resolveAssistantQuestion(pendingNumber != null ? String(pendingNumber) : question, questions);
+  const questionPreviewLabel = questionPreview.number == null ? '' : `${questionPreview.number} · ${questionPreview.entry?.prompt || '未设置回复'}`;
   const chatTitle = conversations.get(conversationId)?.title || '新对话';
   const showSidebar = !compact && (narrow ? sidebarOverlay : !sidebarCollapsed);
   const emptyChat = !compact && !activeRun && !displayedRuns.length;
@@ -1514,7 +1515,7 @@ export default function DigitalAssistant({ route, alarmSnapshot }) {
     left: Math.max(8 - panelPosition.left, Math.min(0, window.innerWidth - 248 - panelPosition.left)),
     ...(panelPosition.top < window.innerHeight / 2 && { top: 'calc(100% + 7px)', bottom: 'auto' }),
   } : undefined;
-  const petVisible = open && !compact && !narrow && petBox;
+  const petVisible = open && !compact && !narrow && view !== 'alarm-report' && petBox;
   const renderAlarmBubble = (anchor, inline = false) => {
     if (!petAlarm || !alarmPhase) return null;
     const Icon = alarmPhase === 'completed' ? Check : alarmPhase === 'generating' ? Clock3 : null;
@@ -1803,6 +1804,7 @@ export default function DigitalAssistant({ route, alarmSnapshot }) {
                   unlock(); setCompact(false); setInspect(!inspect);
                 }}><MousePointer2 size={16} />点选模式</button>
                 <button type="button" className={`ai-voice-button ${listening ? 'is-listening' : ''}`} aria-label={listening ? '停止语音输入' : '开始语音输入'} aria-pressed={listening} title={listening ? '停止语音输入' : '语音输入'} onClick={toggleVoice}><Mic size={18} /></button>
+                {questionPreviewLabel && <span key={questionPreviewLabel} className="ai-question-indicator" role="status" title={questionPreviewLabel} data-ai-ignore>{questionPreviewLabel}</span>}
                 {busy ? <button type="button" className="ai-stop-run" aria-label="停止生成" title="停止生成" onClick={stopRun}><Square size={15} /></button>
                   : <button type="submit" disabled={!question.length && pendingNumber == null} aria-label="发送问题" title="发送问题"><ArrowUp size={19} /></button>}
               </div>
@@ -1868,8 +1870,6 @@ export default function DigitalAssistant({ route, alarmSnapshot }) {
 
     </aside>
 
-    {open && (!inspect || locked) && view === 'chat' && (compact || conversationView === 'chat') && previewNumber != null &&
-      <span className="ai-question-indicator" role="status" data-ai-ignore><span>{`已选场景 ${previewNumber}`}</span></span>}
     {petVisible && <div className="digital-assistant ai-robot-pet" style={{left: petBox.left, top: petBox.top, width: petBox.width, height: petBox.height, right: 'auto', bottom: 'auto', '--ai-robot-size': petBox.width + 'px'}} onPointerDown={petPointerDown} onPointerMove={petPointerMove} onPointerUp={petPointerUp} onPointerCancel={petPointerUp}><button type="button" className="ai-robot-launch" aria-label="鸿眸机器人" title="拖动移动 · 单击收起对话"><AssistantRobot {...petRobot} follow={robotFollow} state={alarmed ? 'alarm' : 'idle'} gesture={petGesture} size={petBox.width} /></button>{renderAlarmBubble(petBox)}</div>}
     {inspect && !locked && <button className="ai-pick-cancel" data-ai-ignore onClick={() => {
       unlock(); setInspect(false); setCompact(false); setOpen(true);

@@ -12,6 +12,29 @@ export function classifyAlarm(rule,value){
  if(rule.high!=null&&value>=rule.high)return {level:'warning',direction:'high',threshold:rule.high};
  return null;
 }
+// Read the comparator from the recorded rule, including reports saved before direction was structured.
+export function describeAlarmThreshold({value,threshold,direction,detail,title}={}){
+ const comparator=String(detail||'').split(' / ')[2]?.trim();
+ const side=direction==='low'||direction==='high'?direction
+  :/^(?:≤|<)/.test(comparator)?'low':/^(?:≥|>)/.test(comparator)?'high'
+  :/偏低|低于下限/.test(`${direction} ${title}`)?'low':/偏高|高于上限/.test(`${direction} ${title}`)?'high':null;
+ const limit=side==='low'?'告警下限':side==='high'?'告警上限':'告警阈值';
+ const delta=Number.isFinite(value)&&Number.isFinite(threshold)?value-threshold:null;
+ const relation=delta===null?'unknown':delta===0?'reached':!side?'different':(side==='low'?delta<0:delta>0)?'past':'before';
+ const label=relation==='reached'?`达到${limit}`:relation==='past'?(side==='low'?`低于${limit}`:`高于${limit}`):relation==='before'?`尚未达到${limit}`:relation==='different'?'读数与阈值有差异':'缺少阈值对照数据';
+ const operator=side==='low'?'≤':side==='high'?'≥':'';
+ return {side,limit,label,operator,relation,distance:delta===null?null:Math.abs(delta)};
+}
+
+export function describeAlarmReading(alarm){
+ const {value,threshold,unit,metricName,source}=alarm;
+ if(!Number.isFinite(value)||!Number.isFinite(threshold))return '告警记录未提供完整的数值或阈值。请先核对原始告警明细和设备读数。';
+ const {label}=describeAlarmThreshold(alarm);
+ const readout=(n)=>`${n}${unit?` ${unit}`:''}`;
+ const setting=/设定值/.test(source);
+ return `${metricName||'设备指标'}的${setting?'设定值':'告警读数'}为 ${readout(value)}，${label}（${readout(threshold)}）。${setting?'请核对设定值是否符合当前工艺要求。':'请结合当前读数与设备状态复核。'}`;
+}
+
 export function evaluateAlarms({states,controls}){
  return alarmRules.map(rule=>{
   const state=states[rule.stageIndex];if(!state||state.quality==='offline')return null;

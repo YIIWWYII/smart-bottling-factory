@@ -8,9 +8,9 @@ const beijing = (value) => {
     : '时间未提供';
 };
 import {stages} from './src/data.js';
+import {describeAlarmReading,describeAlarmThreshold} from './src/alarmRules.js';
 
 const num = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
-const pct = (value, limit) => (num(value) !== null && num(limit) ? Math.round(((value - limit) / limit) * 1000) / 10 : null);
 
 function parseDetail(detail) {
   const parts = String(detail || '').split(' / ').map((part) => part.trim());
@@ -63,8 +63,7 @@ export function buildAlarmReport({ alarm = {}, context = {}, prepared = [], hist
   const setting = /设定值/.test(source);
   const value = num(alarm.value);
   const threshold = num(alarm.threshold);
-  const direction = /偏高|high/.test(alarm.title || '') ? '高于上限' : /偏低|low/.test(alarm.title || '') ? '低于下限' : '超出范围';
-  const overshoot = setting ? pct(value, threshold) : null;
+  const {side: direction, label: thresholdStatus, operator} = describeAlarmThreshold({...alarm,value,threshold});
 
   const devices = prepared.find((item) => item.tool === 'query_devices' && item.status === 'success')?.result;
   const logs = prepared.find((item) => item.tool === 'query_logs' && item.status === 'success')?.result;
@@ -79,7 +78,7 @@ export function buildAlarmReport({ alarm = {}, context = {}, prepared = [], hist
   const distinct = new Set(historyPoints.map((item) => item.value));
   // 设定值告警看的是"允许区间"，读数告警才画趋势；全零或没有变化的序列不画图。
   const chart = distinct.size >= 2
-    ? { kind: 'trend', label: metricName, unit: alarm.unit || '', threshold: threshold === null ? null : { value: threshold, label: direction }, points: historyPoints }
+    ? { kind: 'trend', label: metricName, unit: alarm.unit || '', threshold: threshold === null ? null : { value: threshold, label: thresholdStatus }, points: historyPoints }
     : value !== null && parameter && num(parameter.min) !== null && num(parameter.max) !== null
       ? { kind: 'range', label: metricName, unit: alarm.unit || '', value, min: parameter.min, max: parameter.max, threshold, device: parameter.deviceName || parameter.device, name: parameter.name }
       : null;
@@ -94,7 +93,7 @@ export function buildAlarmReport({ alarm = {}, context = {}, prepared = [], hist
   })();
 
   const steps = [
-    { id: 'intent', label: '解析告警意图', detail: `${stageName} / ${metricName}：${direction}`, ms: 68 },
+    { id: 'intent', label: '解析告警意图', detail: `${stageName} / ${metricName}：${thresholdStatus}`, ms: 68 },
     { id: 'plan', label: '制定任务清单', detail: '取证 → 对照阈值 → 检索规程 → 形成处置建议', ms: 42 },
     { id: 'tools', label: '调用平台工具', detail: prepared.length ? prepared.map((item) => TOOL_LABELS[item.tool] || item.tool).join('、') : '无可用工具调用', ms: 210 },
     { id: 'knowledge', label: '查阅知识与技能', detail: knowledgeDocs.length ? `命中 ${knowledgeDocs.length} 篇资料` : '知识库未返回资料，仅用平台记录判断', ms: 96 },
@@ -116,7 +115,7 @@ export function buildAlarmReport({ alarm = {}, context = {}, prepared = [], hist
     { label: '工位', value: stageName },
     { label: '指标', value: metricName },
     { label: '当前值', value: value === null ? '未提供' : `${value} ${alarm.unit || ''}` },
-    { label: '阈值', value: threshold === null ? (detail.limit || '未提供') : `${direction} ${threshold} ${alarm.unit || ''}` },
+    { label: '阈值', value: threshold === null ? (detail.limit || '未提供') : `${operator} ${threshold} ${alarm.unit || ''}`.trim() },
     { label: '级别', value: severity },
     { label: '来源', value: source },
     { label: '状态', value: resolvedAt ? '已结束' : '未恢复' },
@@ -138,11 +137,7 @@ export function buildAlarmReport({ alarm = {}, context = {}, prepared = [], hist
     },
   ];
 
-  const judgement = value === null || threshold === null
-    ? '告警记录未提供完整的结构化读数或阈值。排查时请先核对原始告警明细和设备读数。'
-    : setting
-    ? `这是「设定值越界」告警：${metricName}被设为 ${value ?? '—'} ${alarm.unit || ''}，${direction} ${threshold ?? ''} ${alarm.unit || ''}${overshoot !== null ? `（超出 ${overshoot}%）` : ''}。它说明参数被设到了范围之外，不等于设备本身故障；实际影响取决于该参数对应的工艺动作是否被执行。`
-    : `这是「运行读数」告警：${metricName}读数为 ${value ?? '—'} ${alarm.unit || ''}，${direction} ${threshold ?? ''} ${alarm.unit || ''}。读数来自${source}，需结合设备状态与近期变更判断是持续偏离还是瞬时波动。`;
+  const judgement = describeAlarmReading({...alarm,metricName,source,value,threshold,direction});
 
   const allowedRange = num(parameter?.min) !== null && num(parameter?.max) !== null
     ? `${parameter.min}–${parameter.max} ${parameter.unit || alarm.unit || ''}`.trim()
@@ -154,7 +149,7 @@ export function buildAlarmReport({ alarm = {}, context = {}, prepared = [], hist
     { title: '确认告警状态', detail: `打开平台的告警记录，按告警时间找到本次事件，核对当前${metricName}。` },
     ...(setting ? [{
       title: '复核设定值',
-      detail: `若${parameter?.name || metricName}仍越界，由有权限的人员打开${stageName}的参数面板，按当前工艺要求调整。允许范围：${allowedRange}。`,
+      detail: `若${parameter?.name || metricName}仍处于告警状态，由有权限的人员打开${stageName}的参数面板，按当前工艺要求调整。允许范围：${allowedRange}。`,
     }] : [{
       title: '核对读数和设备状态',
       detail: '对照工位读数和近期操作记录，确认偏差是否持续。',
@@ -183,7 +178,7 @@ export function buildAlarmReport({ alarm = {}, context = {}, prepared = [], hist
     generatedAtBeijing: beijing(now.toISOString()),
     alarm: {
       id: alarm.id, title: alarm.title || '设备告警', detail: alarm.detail || '', stageIndex: alarm.stageIndex,
-      stageName, metricName, severity, source, value, unit: alarm.unit || '', threshold, direction, overshoot,
+      stageName, metricName, severity, source, value, unit: alarm.unit || '', threshold, direction,
       time: alarm.time, timeBeijing: beijing(alarm.time), resolved: !!resolvedAt,
     },
     agent: {
